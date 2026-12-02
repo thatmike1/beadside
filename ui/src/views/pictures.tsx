@@ -44,23 +44,25 @@ function PictureGroup({ bead, model, onShow }: { bead: BeadSummary; model: Model
   const first = bead.pictures[0]!
   return (
     <figure className={`picture-card ${bead.status === 'closed' ? 'is-closed' : ''}`}>
+      <p className="picture-where">
+        {home ? (
+          <span className="picture-home" style={{ color: home.mark.color }}>
+            <HomeIcon mark={home.mark} size="small" />
+            <span className="picture-home-name">{home.title}</span>
+          </span>
+        ) : (
+          <span className="picture-home" />
+        )}
+        <span className="picture-when">
+          {ago(first.at)}
+          {bead.status === 'closed' ? ', done' : ''}
+        </span>
+      </p>
       <button type="button" onClick={() => onShow(0)}>
         <img src={pictureUrl(first.key, 480)} alt={first.name} loading="lazy" />
         {bead.pictureTotal > 1 && <span className="row-picture-count">{bead.pictureTotal}</span>}
       </button>
-      <figcaption>
-        <strong>{bead.title}</strong>
-        <span className="picture-where">
-          {home && (
-            <span className="picture-home" style={{ color: home.mark.color }}>
-              <HomeIcon mark={home.mark} size="small" />
-              {home.title}
-            </span>
-          )}
-          {ago(first.at)}
-          {bead.status === 'closed' ? ', done' : ''}
-        </span>
-      </figcaption>
+      <figcaption>{bead.title}</figcaption>
     </figure>
   )
 }

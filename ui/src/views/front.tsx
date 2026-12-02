@@ -1,7 +1,7 @@
 // the front page: what waits on you in three lanes, and beside it either the strands (every
 // open bead, one thread per home) or what moved lately. ready to try lives off the wall, behind
 // the quiet mark in the masthead
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BeadSummary, WaitKind } from '../board-types'
 import { BeadRow } from '../components/bead-row'
 import { Moved } from '../components/moved'
@@ -18,6 +18,23 @@ interface Nav {
 
 type Side = 'strands' | 'moved'
 const SIDE_KEY = 'beadside.e.side'
+// at this width the lanes and the side column sit next to each other, and the page fits the
+// screen: the side column scrolls inside itself and the lanes fill its height with whole rows
+const FIT_WIDTH = 1880
+
+function useWide(ref: React.RefObject<HTMLElement | null>, min: number): boolean {
+  const [wide, setWide] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const check = () => setWide(el.clientWidth >= min)
+    check()
+    const observer = new ResizeObserver(check)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ref, min])
+  return wide
+}
 
 export function Front(props: Nav) {
   const { model } = props
@@ -29,15 +46,18 @@ export function Front(props: Nav) {
   useEffect(() => {
     localStorage.setItem(SIDE_KEY, side)
   }, [side])
+  const frontRef = useRef<HTMLDivElement>(null)
+  const fit = useWide(frontRef, FIT_WIDTH)
+  const lane = { ...props, fit }
 
   return (
-    <div className="front">
+    <div className={`front ${fit ? 'fit' : ''}`} ref={frontRef}>
       <Statement model={model} />
       <div className="front-grid">
         <div className="wall">
-          <Lane kind="decide" beads={decide} {...props} />
-          <Lane kind="reply" beads={reply} {...props} />
-          <Lane kind="talk" beads={talk} {...props} />
+          <Lane kind="decide" beads={decide} {...lane} />
+          <Lane kind="reply" beads={reply} {...lane} />
+          <Lane kind="talk" beads={talk} {...lane} />
         </div>
         <section className="side" aria-label={side === 'strands' ? 'Strands' : 'What moved'}>
           <div className="side-head">
@@ -55,7 +75,9 @@ export function Front(props: Nav) {
                 : 'The newest word on each bead an agent touched this week'}
             </p>
           </div>
-          {side === 'strands' ? <Strands {...props} /> : <Moved {...props} />}
+          <div className="side-body" key={side}>
+            {side === 'strands' ? <Strands {...props} /> : <Moved {...props} />}
+          </div>
         </section>
       </div>
     </div>
@@ -112,12 +134,38 @@ function join(parts: React.ReactNode[]): React.ReactNode[] {
 
 const LANE_LIMIT = 5
 
-function Lane({ kind, beads, model, selected, onOpen }: Nav & { kind: WaitKind; beads: BeadSummary[] }) {
+// a lane shows five rows when the page stacks. side by side with the strands it shows as many
+// whole rows as its height holds: every row is laid out, the ones past the fold are hidden, so
+// measuring never moves anything
+function Lane({ kind, beads, model, selected, onOpen, fit }: Nav & { kind: WaitKind; beads: BeadSummary[]; fit: boolean }) {
   const [all, setAll] = useState(false)
+  const [fits, setFits] = useState(beads.length)
+  const rowsRef = useRef<HTMLDivElement>(null)
   const copy = WAIT_COPY[kind]
-  const shown = all ? beads : beads.slice(0, LANE_LIMIT)
+  const fitting = fit && !all
+
+  useLayoutEffect(() => {
+    const box = rowsRef.current
+    if (!fitting || !box) return
+    const count = () => {
+      const limit = box.getBoundingClientRect().top + box.clientHeight
+      let n = 0
+      for (const row of Array.from(box.children)) {
+        if (row.getBoundingClientRect().bottom > limit + 0.5) break
+        n++
+      }
+      setFits(n)
+    }
+    count()
+    const observer = new ResizeObserver(count)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [fitting, beads.length])
+
+  const shown = fit || all ? beads : beads.slice(0, LANE_LIMIT)
+  const hidden = fitting ? beads.length - fits : beads.length - shown.length
   return (
-    <section className={`lane w-${kind} ${beads.length === 0 ? 'empty' : ''}`}>
+    <section className={`lane w-${kind} ${beads.length === 0 ? 'empty' : ''} ${all ? 'all' : ''}`}>
       <header className="lane-head">
         <span className="lane-count">{beads.length}</span>
         <span>
@@ -125,20 +173,24 @@ function Lane({ kind, beads, model, selected, onOpen }: Nav & { kind: WaitKind; 
           <p className="takeaway">{beads.length ? copy.note : 'nothing here'}</p>
         </span>
       </header>
-      <div className="lane-rows">
-        {shown.map((bead) => (
-          <BeadRow
-            key={bead.id}
-            bead={bead}
-            model={model}
-            selected={selected === bead.id}
-            onOpen={onOpen}
-            size="compact"
-            tape={bead.wait === 'quick' ? 'quick job' : bead.wait === 'ask' ? 'answer' : null}
-          />
-        ))}
+      <div className="lane-rows" ref={rowsRef}>
+        {shown.map((bead, index) => {
+          const cut = fitting && index >= fits
+          return (
+            <div key={bead.id} className="lane-row" data-cut={cut || undefined} inert={cut || undefined}>
+              <BeadRow
+                bead={bead}
+                model={model}
+                selected={selected === bead.id}
+                onOpen={onOpen}
+                size="compact"
+                tape={bead.wait === 'quick' ? 'quick job' : bead.wait === 'ask' ? 'answer' : null}
+              />
+            </div>
+          )
+        })}
       </div>
-      {beads.length > LANE_LIMIT && (
+      {(hidden > 0 || all) && (
         <button type="button" className="press lane-more" onClick={() => setAll(!all)}>
           {all ? 'Show fewer' : `Show all ${beads.length}`}
         </button>
