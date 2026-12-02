@@ -5,6 +5,7 @@ The server is the only thing that runs `bd`. The UI talks to it over HTTP on the
 ## Conventions
 
 - JSON everywhere. Errors: status 4xx or 5xx with body `{ "error": "<message>" }`.
+- A board started with `--read-only` refuses every write before `bd` runs: 403 with `{ "error": "not saved: this board is read-only (started with --read-only)", "readOnly": true }`. Reads work as usual; `/api/session` and `/api/board` carry `readOnly: true`.
 - Every POST and DELETE needs the header `x-bd-token: <token>` where the token comes from `GET /api/session`. The server binds to `127.0.0.1` only.
 - Every request, reads and the static ui included, needs a `Host` naming the board: `127.0.0.1`, `localhost` or `[::1]` on any port, or an entry of `hosts` in the config (`name` for any port, `name:port` for one). Anything else is 403, so a rebound DNS name cannot read `/api/session`. A POST or DELETE that carries an `Origin` must have it on an allowed host over http or https (`null` is refused); a request with no `Origin`, a server forwarding a write, needs only the token.
 - Issue ids are full ids (`demo-9fz`). The UI shortens for display.
@@ -143,6 +144,8 @@ interface BoardConfig {
   capture: CaptureConfig
   asks: AsksConfig | null    // null without an `asks` block
   tryIt: TryItConfig | null  // null without a `tryIt` block: the try routes 404 and the ui hides the view
+  hosts: string[]
+  pictures: { roots: string[]; bases: string[] }   // as written; see Pictures
   derived: DerivedConfig
 }
 
@@ -180,15 +183,22 @@ interface SessionInfo {
   agentsview: string | null
   me: string                 // the author id board comments are written as
   human: { id: string; name: string }
+  readOnly: boolean          // started with --read-only: every write answers the refusal above
+  device: string             // the name this board's kv keys carry
   config: BoardConfig
 }
 ```
+
+The board's own reads (`/api/board`, `/api/beads/:id`) answer `BoardPayload` and `BeadDetail`, defined with their parts in `ui/src/board-types.ts`, which the server and the ui share.
 
 ## Endpoints
 
 | method | path | body | returns |
 |---|---|---|---|
 | GET | `/api/session` | | `SessionInfo` |
+| GET | `/api/board` | | `BoardPayload`: every bead as a `BeadSummary` (its newest comment as a headline, why it waits on the human, priority, due and defer dates, `kept`, the agent `reply` to the human's latest note and whether any device marked it seen, its lane, parent and pictures), plus the lanes, `readOnly` and `live`. Built from the same cached export as `/api/issues`, so a write or a `changed` event refreshes it; a `/seen` write refreshes the waits. `wait` is the strongest of `decide` (an `inbox.labels` label), `ask` (an unanswered question under `asks.key`), `reply` (unseen), `quick` (`quick-job`), `try` (`tryIt.label`, not snoozed), `talk` (another `waiting.labels` label) |
+| GET | `/api/beads/:id` | | `BeadDetail`: the summary, the texts, the thread with a headline per comment, links both ways, pictures, the check kit and the question, `clearable` (the `note.offerToClear` labels it carries), `noteRead` (see `note_read` on `IssueDetail`), `sessions` and `noteLines` (the two joins). 404 for an unknown id |
+| GET | `/api/pictures/:key?w=240\|480\|960` | | the picture behind a key `/api/board` or `/api/beads/:id` handed out, or a cached webp thumbnail at most `w` wide (made with ImageMagick's `magick`; the original when it cannot be made). 404 for any other key. See Pictures |
 | GET | `/api/issues` | | `{ issues: Issue[], fetchedAt: string }` all statuses, the UI filters. Each issue carries `agent_reply`, null unless an agent commented after the human's latest comment; a bead the human never commented on has none. `note_at` is that latest comment's time, null when there is none; the inbox reads a close after it as an answer too |
 | GET | `/api/issue-ids` | | `{ ids: string[] }` all statuses; readable cross-origin from the T3 Code renderer and loopback pages, which link short ids in chat |
 | GET | `/api/issues/:id` | | `IssueDetail` |
@@ -299,9 +309,26 @@ beadside search <words> [--scope all|open|closed] [--limit <n>] [--json] [--repo
 
 `--json` prints a `SearchResult`. Without it, one block per hit: id, status, priority and title, then where it matched and the excerpt. Exit code 0 with or without matches, 2 for bad arguments, 1 when bd fails.
 
+## Pictures
+
+A bead's pictures are the image paths written in its description, notes, design, acceptance, comments and metadata: absolute, `~/…`, relative to a base, or a bare file name that one file under a folder the bead mentions answers to. Markdown and html files the bead links are read one level deep for their own images. A file is served only when, after symlinks, it is an image (png, jpg, jpeg, webp, gif, avif, at most 60 MB) under one of the roots; the page only ever sees an opaque key.
+
+The roots are the repo plus `pictures.roots` in the config; relative references are tried against the repo, then each of `pictures.bases`, and a picture moved from one base to another at the same relative path is still found. `~/` is the home folder and a relative entry sits in the repo. Without a `pictures` block the board reads pictures from the repo alone:
+
+```json
+"pictures": {
+  "roots": ["~/Pictures", "/srv/screenshots"],
+  "bases": ["/srv/screenshots"]
+}
+```
+
+The roots are indexed once at start (file names only, for bare-name references). Thumbnails are cached in `$XDG_CACHE_HOME/beadside/thumbs`, else `~/.cache/beadside/thumbs`.
+
 ## Config and launch
 
-`beadside [--repo <path>] [--port <n>] [--config <path>] [--agentsview <url>|--no-agentsview] [--no-open]`
+`beadside [--repo <path>] [--port <n>] [--config <path>] [--agentsview <url>|--no-agentsview] [--no-open] [--read-only]`
+
+`--read-only` keeps every write from reaching `bd` (an allowlist of read subcommands in `server/bd.ts`), so a board can be shown over a backlog nobody should change from it.
 
 Defaults: repo = cwd, port = the first free port from 1338 up (an explicit `--port` fails if taken), agentsview = from config or off (`null`), opens the browser. Repo name = the `bd` issue prefix (derived from the first exported id, or the folder name when the export is empty). `bd` is taken from PATH; on Windows an npm `bd.cmd` shim is followed to the `bd.exe` it wraps, and `BD_BOARD_BD=<path>` overrides the lookup on every platform.
 

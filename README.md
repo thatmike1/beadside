@@ -66,6 +66,7 @@ Same ranking as the board's search box; see `docs/api.md` for the result shape.
 | `--agentsview <url>` | from config or off | AgentsView server url |
 | `--no-agentsview` | | force disable AgentsView join |
 | `--no-open` | `false` | do not open default browser on start |
+| `--read-only` | `false` | refuse every write before `bd` runs, to show the board safely; the page says why a write did not save |
 
 ## inbox, board and stale
 
@@ -245,6 +246,13 @@ If your beads carry no labels yet, write the config and the agent block above fi
 - **AgentsView**: if running [AgentsView](https://github.com/kenn-io/agentsview), beadside searches local session transcripts and displays recent coding sessions that touched the selected bead. Configured via `"agentsview": "http://127.0.0.1:8080"` or `--agentsview`.
 - **Notes directory**: set `"notesDir": "docs/notes"` to recursively scan a folder of markdown notes and link occurrences of the bead ID.
 - **T3 Code**: thread titles from `~/.t3/userdata/state.sqlite` are discovered automatically when present.
+- **Pictures**: image paths written in a bead (description, comments, a linked markdown file) show as pictures on its row and in its reader. By default only files inside the repo are served. To let beads point at screenshots elsewhere, list the folders in `.beadside.json`; `bases` are the folders relative paths are read against, after the repo:
+
+  ```json
+  "pictures": { "roots": ["~/Pictures", "~/work/attic"], "bases": ["~/work/attic"] }
+  ```
+
+  Thumbnails need ImageMagick (`magick`); without it the full picture is sent. See `docs/api.md`, Pictures.
 
 ## live updates
 
@@ -334,12 +342,14 @@ pnpm run dev              # server on 1338 with tsx watch, vite ui on its own po
 pnpm run mock             # mock api from scripts/demo for ui work without bd
 pnpm test                 # vitest test suite
 pnpm run typecheck        # tsc type checks across server and ui
+pnpm run e2e              # every write against a fresh bd store under ~/.cache/beadside-e2e, read back with bd
 ```
 
 ## layout
 
-- `server/`: Node + Hono backend. `bd.ts` is the only place `bd` is executed; input arguments and IDs are validated before dispatch. `search.ts` is the search shared by the route and the cli, `authors.ts` reads comment authors.
-- `ui/`: Vite + React frontend. `model.ts` derives render sections, groupings, counts and links from the resolved board config and issue list; `inbox.ts` derives the inbox and the stale filter.
+- `server/`: Node + Hono backend. `bd.ts` is the only place `bd` is executed; input arguments and IDs are validated before dispatch. `board.ts` turns the export into the board's summaries and a bead's detail, `pictures.ts` finds and serves the pictures beads point at, `search.ts` is the search shared by the route and the cli, `authors.ts` reads comment authors.
+- `ui/`: Vite + React frontend. `api.ts` is the http client (reads as react-query hooks, one function per write), `writes.ts` the writes as views call them (toast, undo, refresh), `live.ts` the `/api/events` stream, `toasts.ts` the toast state, `loose-ends.ts` the due and stale rules, `model.ts` what the views derive from the board payload. `board-types.ts` holds the wire types the server shares.
+- `scripts/e2e.ts`: the end-to-end write check behind `pnpm run e2e`.
 - `docs/api.md`: HTTP contract between frontend and backend.
 
 ## keyboard
