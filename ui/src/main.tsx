@@ -8,6 +8,13 @@ import '@fontsource-variable/parkinsans'
 import '@fontsource-variable/figtree'
 import '@fontsource-variable/jetbrains-mono'
 import './styles.css'
+import './styles/grain.css'
+import './styles/front.css'
+import './styles/search.css'
+import './styles/settings.css'
+import './styles/motion.css'
+// applies the stored settings to the root before the first paint
+import './settings'
 
 const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } },

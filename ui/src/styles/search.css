@@ -1,0 +1,188 @@
+/* search, a touch further: the box answers focus and words, a thin trace runs along its foot
+   while results load, results say where they matched, and the arrows walk them from the box.
+   the box keeps the masthead's 38px height and the controls' border */
+
+.search input {
+  transition: box-shadow 160ms ease;
+}
+.search input:focus {
+  box-shadow: 0 0 0 4px var(--reply-fill);
+}
+.search-icon {
+  transition: color 160ms ease;
+}
+.search:focus-within .search-icon,
+.search.has-words .search-icon {
+  color: var(--reply);
+}
+.search.has-words input {
+  font-weight: 560;
+}
+.search kbd {
+  transition: opacity 120ms ease;
+}
+.search:focus-within kbd {
+  opacity: 0;
+}
+.search-clear {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--ink-2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .search-clear:hover {
+    color: var(--ink);
+    background: var(--empty-fill);
+  }
+}
+/* hide the browser's own clear cross; ours sits where the slash was */
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* loading: a short bar runs along the inside of the box's foot, shown only if it takes a beat */
+.search-trace {
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.search-trace::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 30%;
+  border-radius: inherit;
+  background: var(--reply);
+  animation: trace 900ms linear infinite;
+}
+.search.seeking .search-trace {
+  opacity: 1;
+  transition-delay: 180ms;
+}
+@keyframes trace {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+:root:is([data-motion='calm'], [data-motion='off']) .search-trace::after {
+  animation: none;
+  width: 100%;
+  opacity: 0.5;
+}
+
+/* ---------- results ---------- */
+
+.search-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 22px;
+  margin-bottom: 26px;
+  font-size: 17px;
+  color: var(--ink-2);
+}
+.search-count {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(24px, 1.1vw + 10px, 34px);
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+.search-count b {
+  font-weight: 760;
+  color: var(--reply);
+}
+.search-q {
+  quotes: none;
+  padding: 0 0.22em;
+  border-radius: 0.18em;
+  background: #fff0a8;
+  color: var(--ink);
+}
+.search-where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.search-keys {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.search-keys kbd {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 18px;
+  padding: 0 5px;
+  margin-right: 3px;
+  border-radius: 4px;
+  border: 1.5px solid var(--ink-3);
+  border-bottom-width: 2.5px;
+  color: var(--ink-2);
+  background: var(--paper-2);
+}
+
+/* where a result matched: a chip in the colour of the field */
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px 2px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: 1px;
+  color: var(--ink-2);
+  background: var(--empty-fill);
+}
+.search-where .field {
+  font-size: 13.5px;
+  padding: 3px 10px 4px;
+}
+.field.f-title {
+  color: var(--reply);
+  background: var(--reply-fill);
+}
+.field.f-description {
+  color: var(--try);
+  background: var(--try-fill);
+}
+.field.f-comment {
+  color: var(--quick);
+  background: var(--quick-fill);
+}
+.field.f-notes {
+  color: var(--talk);
+  background: var(--talk-fill);
+}
+.excerpt .field {
+  margin-right: 4px;
+}
+
+/* the row the arrows are on */
+.row.active {
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--reply);
+}
+.search-column .row {
+  scroll-margin: calc(var(--mast-h) + 16px) 0 24px;
+}

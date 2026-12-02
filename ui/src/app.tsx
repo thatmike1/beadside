@@ -1,11 +1,13 @@
 // the shell: masthead with search, the current view, and the reader beside it
-import { Search } from 'lucide-react'
+import { Search, X } from 'lucide-react'
+import { useIsFetching } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBoard } from './api'
 import { LightboxProvider } from './components/lightbox'
 import { Reader } from './components/reader'
+import { SettingsButton } from './components/settings-panel'
 import { buildModel } from './model'
-import { useRoute } from './route'
+import { useRoute, type Maxed } from './route'
 import { Front } from './views/front'
 import { HomeView } from './views/home'
 import { PicturesView } from './views/pictures'
@@ -19,6 +21,7 @@ export function App() {
   const [route, go] = useRoute()
   const [draft, setDraft] = useState(route.q)
   const searchBox = useRef<HTMLInputElement>(null)
+  const seeking = useIsFetching({ queryKey: ['search'] }) > 0
 
   // lane colours come from the repo's config
   useEffect(() => {
@@ -54,7 +57,7 @@ export function App() {
           setDraft('')
           go({ q: '' })
           searchBox.current?.blur()
-        }
+        } else if (route.max) restore()
         return
       }
       if (typing || event.ctrlKey || event.metaKey || event.altKey) return
@@ -71,9 +74,17 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [route.bead, route.q, route.view, draft, go])
+  })
 
   const open = (id: string) => go({ bead: id })
+  // maximizing pushes a history entry marked as ours, so restoring steps back over it and the
+  // back button and the restore button land in the same place
+  const maximize = (which: Maxed) => go({ max: which }, { state: { maxFrom: true } })
+  function restore() {
+    const state = window.history.state as { maxFrom?: boolean } | null
+    if (state?.maxFrom) window.history.back()
+    else go({ max: null }, { replace: true })
+  }
   const toHome = (id: string) => go({ view: 'home', arg: id, q: '' })
   const toFront = () => go({ view: 'front', arg: null, q: '' })
 
@@ -101,7 +112,7 @@ export function App() {
   else if (route.view === 'pictures') view = <PicturesView model={model} />
   else if (route.view === 'thoughts') view = <ThoughtsView model={model} selected={selected} onOpen={open} />
   else if (route.view === 'try') view = <RunThrough model={model} onOpen={open} onHome={toHome} />
-  else view = <Front model={model} selected={selected} onOpen={open} onHome={toHome} />
+  else view = <Front model={model} selected={selected} onOpen={open} onHome={toHome} max={route.max} onMax={maximize} onRestore={restore} />
 
   const tab = (name: 'front' | 'pictures' | 'thoughts', label: React.ReactNode, className = '') => (
     <button
@@ -142,10 +153,13 @@ export function App() {
                 </button>
               )}
             </div>
-            <label className="search">
-              <span className="visually-hidden">Search every bead</span>
+            <div className={`search ${draft ? 'has-words' : ''} ${seeking ? 'seeking' : ''}`}>
+              <label htmlFor="search-box" className="visually-hidden">
+                Search every bead
+              </label>
               <Search className="search-icon" size={17} strokeWidth={2.25} aria-hidden="true" />
               <input
+                id="search-box"
                 ref={searchBox}
                 type="search"
                 value={draft}
@@ -153,12 +167,32 @@ export function App() {
                 placeholder="Find a bead: any word from its title, description or comments"
                 autoComplete="off"
                 spellCheck={false}
+                role="combobox"
+                aria-expanded={searching}
+                aria-controls="search-results"
+                aria-autocomplete="list"
               />
-              <kbd>/</kbd>
-            </label>
+              {draft ? (
+                <button
+                  type="button"
+                  className="search-clear"
+                  aria-label="Clear the search"
+                  onClick={() => {
+                    setDraft('')
+                    go({ q: '' })
+                    searchBox.current?.focus()
+                  }}
+                >
+                  <X size={15} strokeWidth={2.5} aria-hidden="true" />
+                </button>
+              ) : (
+                <kbd>/</kbd>
+              )}
+              <span className="search-trace" aria-hidden="true" />
+            </div>
+            <SettingsButton />
             <span className="freshness" title="the board re-reads the backlog every 30 seconds">
               Read {new Date(dataUpdatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
-              <span className="proto-flag">prototype round 2, read-only</span>
             </span>
           </nav>
           <main className="view">{view}</main>
