@@ -8,6 +8,7 @@ import { useRoute } from './route'
 import { Front } from './views/front'
 import { HomeView } from './views/home'
 import { PicturesView } from './views/pictures'
+import { RunThrough } from './views/run-through'
 import { SearchView } from './views/search'
 import { ThoughtsView } from './views/thoughts'
 
@@ -22,6 +23,9 @@ export function App() {
   useEffect(() => {
     for (const lane of data?.lanes ?? []) document.documentElement.style.setProperty(`--lane-${lane.label}`, lane.color)
   }, [data?.lanes])
+
+  // a new view starts at its top
+  useEffect(() => window.scrollTo({ top: 0 }), [route.view, route.arg])
 
   // the box leads, the hash follows a beat behind, so typing never waits on history
   useEffect(() => setDraft(route.q), [route.q])
@@ -49,6 +53,8 @@ export function App() {
         return
       }
       if (typing || event.ctrlKey || event.metaKey || event.altKey) return
+      // the run-through owns its keys (1 2 3 s j k)
+      if (route.view === 'try' && !route.q && event.key !== '/') return
       if (event.key === '/') {
         event.preventDefault()
         searchBox.current?.focus()
@@ -60,7 +66,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [route.bead, route.q, draft, go])
+  }, [route.bead, route.q, route.view, draft, go])
 
   const open = (id: string) => go({ bead: id })
   const toHome = (id: string) => go({ view: 'home', arg: id, q: '' })
@@ -89,12 +95,13 @@ export function App() {
   else if (route.view === 'home' && route.arg) view = <HomeView id={route.arg} model={model} selected={selected} onOpen={open} onFront={toFront} />
   else if (route.view === 'pictures') view = <PicturesView model={model} />
   else if (route.view === 'thoughts') view = <ThoughtsView model={model} selected={selected} onOpen={open} />
+  else if (route.view === 'try') view = <RunThrough model={model} onOpen={open} onHome={toHome} />
   else view = <Front model={model} selected={selected} onOpen={open} onHome={toHome} />
 
   const tab = (name: 'front' | 'pictures' | 'thoughts', label: React.ReactNode) => (
     <button
       type="button"
-      className={!searching && route.view === name ? 'on' : ''}
+      className={`press ${!searching && route.view === name ? 'on' : ''}`}
       onClick={() => {
         setDraft('')
         go({ view: name, arg: null, q: '' })
@@ -130,9 +137,23 @@ export function App() {
               {tab('pictures', 'Pictures')}
               {tab('thoughts', <>Thoughts <span className="tab-count">{model.thoughts.length}</span></>)}
             </div>
+            {model.tries.length > 0 && (
+              <button
+                type="button"
+                className={`press try-mark ${!searching && route.view === 'try' ? 'on' : ''}`}
+                onClick={() => {
+                  setDraft('')
+                  go({ view: 'try', arg: null, q: '' })
+                }}
+                title="Shipped work only you can check on the real thing. Go through them in one sitting."
+              >
+                <span className="try-diamond" aria-hidden="true" />
+                {model.tries.length} ready to try
+              </button>
+            )}
             <span className="freshness" title="the board re-reads the backlog every 30 seconds">
               Read {new Date(dataUpdatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
-              <span className="proto-flag">prototype, read-only</span>
+              <span className="proto-flag">prototype round 2, read-only</span>
             </span>
           </nav>
           <main className="view">{view}</main>

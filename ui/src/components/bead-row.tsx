@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { pictureUrl } from '../api'
 import type { BeadSummary } from '../board-types'
 import { ago } from '../format'
+import { HomeIcon } from '../home-mark'
 import type { Model } from '../model'
 
 const STATUS_WORD: Partial<Record<BeadSummary['status'], string>> = {
@@ -39,7 +40,7 @@ export function BeadRow({
   size?: 'normal' | 'compact'
 }) {
   const home = showHome ? model.homeOf(bead.id) : null
-  const lane = model.laneOf(home?.lane ?? bead.lane)
+  const mark = model.markOf(bead.id)
   const state = stateText(bead)
   const status = STATUS_WORD[bead.status]
   const picture = bead.pictures[0]
@@ -58,7 +59,8 @@ export function BeadRow({
         {body ?? (state && <span className="row-state">{state}</span>)}
         <span className="row-meta">
           {home && (
-            <span className="row-home" style={lane ? { color: `var(--lane-${lane.label})` } : undefined}>
+            <span className="row-home" style={{ color: mark.color }}>
+              <HomeIcon mark={mark} size="small" />
               {home.title}
             </span>
           )}

@@ -1,7 +1,7 @@
 // a hash router: #/<view>[/<arg>][?b=<open bead>&q=<search>]. the back button walks it
 import { useCallback, useEffect, useState } from 'react'
 
-export type View = 'front' | 'home' | 'pictures' | 'thoughts' | 'done'
+export type View = 'front' | 'home' | 'pictures' | 'thoughts' | 'done' | 'try'
 
 export interface Route {
   view: View
@@ -13,7 +13,7 @@ export interface Route {
   q: string
 }
 
-const VIEWS: View[] = ['front', 'home', 'pictures', 'thoughts', 'done']
+const VIEWS: View[] = ['front', 'home', 'pictures', 'thoughts', 'done', 'try']
 
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#\/?/, '')

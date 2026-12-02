@@ -1,6 +1,7 @@
 // what the views derive from one board payload: homes, the wall of what waits, the feed
 import type { BeadSummary, BoardPayload, LaneInfo, WaitKind } from './board-types'
 import { daysSince } from './format'
+import { markHomes, NO_HOME_MARK, type HomeMark } from './home-mark'
 
 export interface Home {
   /** the epic's id, or NO_HOME */
@@ -15,6 +16,8 @@ export interface Home {
   waiting: number
   /** open beads under it that carry pictures, newest first */
   withPictures: BeadSummary[]
+  /** its icon and colour */
+  mark: HomeMark
 }
 
 export const NO_HOME = '_none'
@@ -24,6 +27,8 @@ export interface Model {
   byId: Map<string, BeadSummary>
   /** the home a bead lives in: its nearest epic ancestor */
   homeOf: (id: string) => Home | null
+  /** the icon and colour of the home a bead lives in, the no-home mark when it has none */
+  markOf: (id: string) => HomeMark
   homes: Home[]
   homesByLane: Map<string | null, Home[]>
   noHome: Home
@@ -31,6 +36,8 @@ export interface Model {
   laneOf: (label: string | null) => LaneInfo | null
   wall: Record<WaitKind, BeadSummary[]>
   feed: BeadSummary[]
+  /** ready to try, newest shipped first: the run-through's order */
+  tries: BeadSummary[]
   thoughts: BeadSummary[]
   pinned: BeadSummary[]
   openCount: number
@@ -70,6 +77,7 @@ export function buildModel(board: BoardPayload): Model {
     latest: epic,
     waiting: 0,
     withPictures: [],
+    mark: NO_HOME_MARK,
   })
   for (const b of board.beads) {
     if (b.type === 'epic' && isOpen(b)) homes.set(b.id, blank(b.id, b.title, b.lane, b))
@@ -99,6 +107,10 @@ export function buildModel(board: BoardPayload): Model {
   }
 
   const lanes = board.lanes
+  const marks = markHomes(
+    [...homes.values()].map((h) => ({ id: h.id, title: h.title, laneColor: lanes.find((l) => l.label === h.lane)?.color ?? null })),
+  )
+  for (const home of homes.values()) home.mark = marks.get(home.id) ?? NO_HOME_MARK
   const homesByLane = new Map<string | null, Home[]>()
   for (const home of homes.values()) {
     const key = lanes.some((l) => l.label === home.lane) ? home.lane : null
@@ -114,21 +126,25 @@ export function buildModel(board: BoardPayload): Model {
   for (const b of board.beads) if (b.wait) wall[b.wait].push(b)
   for (const list of Object.values(wall)) list.sort((a, b) => (b.waitAt ?? '').localeCompare(a.waitAt ?? ''))
 
+  // what moved: the newest word on each bead in the last week, your own notes left out
   const feed = board.beads
-    .filter((b) => b.latest && b.latest.who !== 'mike' && daysSince(b.latest.at) < 5 && !b.thought)
+    .filter((b) => b.latest && b.latest.who !== 'mike' && daysSince(b.latest.at) < 7 && !b.thought && b.type !== 'epic')
     .sort((a, b) => b.latest!.at.localeCompare(a.latest!.at))
-    .slice(0, 60)
+    .slice(0, 120)
 
   thoughts.sort((a, b) => b.created.localeCompare(a.created))
+
+  const homeOf = (id: string): Home | null => {
+    if (homes.has(id)) return homes.get(id)!
+    const epic = nearestEpic(id)
+    return (epic && homes.get(epic)) || null
+  }
 
   return {
     board,
     byId,
-    homeOf: (id) => {
-      if (homes.has(id)) return homes.get(id)!
-      const epic = nearestEpic(id)
-      return (epic && homes.get(epic)) || null
-    },
+    homeOf,
+    markOf: (id) => homeOf(id)?.mark ?? NO_HOME_MARK,
     homes: [...homes.values()],
     homesByLane,
     noHome,
@@ -136,6 +152,7 @@ export function buildModel(board: BoardPayload): Model {
     laneOf: (label) => lanes.find((l) => l.label === label) ?? null,
     wall,
     feed,
+    tries: wall.try,
     thoughts,
     pinned: board.beads.filter((b) => b.status === 'pinned'),
     openCount: board.beads.filter((b) => isOpen(b) && !b.thought).length,
@@ -148,6 +165,6 @@ export const WAIT_COPY: Record<WaitKind, { title: string; note: string; tape: st
   ask: { title: 'Decide', note: 'a call only you can make', tape: 'answer' },
   reply: { title: 'Replies', note: 'an agent answered your note', tape: 'read reply' },
   quick: { title: 'Quick jobs', note: 'a few minutes by hand, kit ready', tape: 'do it' },
-  try: { title: 'Ready to try', note: 'shipped, only you can check it on the real thing', tape: 'try it' },
+  try: { title: 'Ready to try', note: 'shipped, only you can check it on the real thing', tape: 'ready to try' },
   talk: { title: 'Talk first', note: 'wants a conversation before any work', tape: 'talk' },
 }

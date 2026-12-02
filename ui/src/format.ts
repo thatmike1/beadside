@@ -49,3 +49,10 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 export function fold(text: string): string {
   return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 }
+
+/** "09:51" for today and yesterday, else the short "ago" */
+export function clockOrAgo(iso: string, now = Date.now()): string {
+  const days = Math.round((startOfDay(now) - startOfDay(Date.parse(iso))) / DAY)
+  if (days <= 1) return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  return ago(iso, now)
+}

@@ -5,6 +5,7 @@ import type { BeadSummary } from '../board-types'
 import { BeadRow } from '../components/bead-row'
 import { useLightbox } from '../components/lightbox'
 import { ago, daysSince, plural } from '../format'
+import { HomeIcon } from '../home-mark'
 import { NO_HOME, type Home, type Model } from '../model'
 
 export function HomeView({
@@ -69,13 +70,14 @@ export function HomeView({
     )
 
   return (
-    <div className="home-view" style={lane ? { ['--lane' as string]: `var(--lane-${lane.label})` } : undefined}>
+    <div className="home-view" style={{ ['--lane' as string]: lane ? `var(--lane-${lane.label})` : 'var(--ink-3)', ['--h' as string]: home.mark.color }}>
       <header className="home-head">
         <button type="button" className="link" onClick={onFront}>
           Front page
         </button>
+        {lane && <span className="lane-mark">{lane.label}</span>}
         <h1>
-          {lane && <span className="lane-mark">{lane.label}</span>}
+          <HomeIcon mark={home.mark} size="big" />
           {home.title}
         </h1>
         <p className="home-summary">
@@ -170,6 +172,7 @@ function resolveHome(id: string, model: Model): Home | null {
     latest: bead,
     waiting: children.filter((b) => b.wait && b.wait !== 'try' && b.wait !== 'talk').length,
     withPictures: children.filter((b) => b.pictureTotal > 0),
+    mark: model.markOf(id),
   }
 }
 
