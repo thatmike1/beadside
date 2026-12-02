@@ -218,7 +218,7 @@ export class PictureFinder {
     const seen = new Set<string>()
     const all = parts.map((part) => part.text).join('\n')
 
-    // folders the bead talks about, so `shots/wide.png` can be read against `projects/home-base`
+    // folders the bead talks about, so a later `shots/wide.png` can be read against a project folder named earlier
     const context: string[] = []
     for (const match of all.matchAll(PATHISH)) {
       if (context.length >= MAX_CONTEXT_DIRS) break

@@ -64,6 +64,8 @@ export interface WallPicture {
   name: string
   at: string
   bead: string
+  /** the bead's title, since a finished bead is not among the cards */
+  title: string
 }
 
 export interface Wall {
@@ -241,7 +243,7 @@ export function buildWall(
     const { issue, comments } = entry
     const found = finder.find(textParts(entry))
     pictures.set(issue.id, found)
-    for (const picture of found.pictures) wallPictures.push({ path: picture.path, name: picture.name, at: picture.at, bead: issue.id })
+    for (const picture of found.pictures) wallPictures.push({ path: picture.path, name: picture.name, at: picture.at, bead: issue.id, title: issue.title })
 
     const state = stateOf(entry, human)
     const last = newest(comments)
@@ -309,7 +311,18 @@ export function buildWall(
 
   wallPictures.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
   const seenPictures = new Set<string>()
-  const newestPictures = wallPictures.filter((picture) => !seenPictures.has(picture.path) && seenPictures.add(picture.path)).slice(0, 60)
+  // a bead with a dozen screenshots gets three places on the wall, not twelve
+  const perBead = new Map<string, number>()
+  const newestPictures = wallPictures
+    .filter((picture) => {
+      if (seenPictures.has(picture.path)) return false
+      const used = perBead.get(picture.bead) ?? 0
+      if (used >= 3) return false
+      seenPictures.add(picture.path)
+      perBead.set(picture.bead, used + 1)
+      return true
+    })
+    .slice(0, 60)
 
   const cutoff = new Date(now.getTime() - RECENT_CLOSED_MS).toISOString()
   const shown = [...cards.values()].filter((card) => card.status !== 'closed' || card.moved >= cutoff)
