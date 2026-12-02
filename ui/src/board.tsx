@@ -36,9 +36,9 @@ export function useBoard(): Board {
   return board
 }
 
-/** sets `--lane` to the lane's ink: this look's own colour for a lane it knows, the config's otherwise */
+/** sets `--lane` to the lane's ink: this look's own ink for the first five lanes, the config's colour past that */
 export function laneStyle(lane: string | null, lanes: LaneConfig[]): CSSProperties {
-  const configured = lanes.find((candidate) => candidate.label === lane)?.color
-  const ink = lane ? `var(--lane-${lane.replace(/[^a-z0-9-]/gi, '')}, ${configured ?? 'var(--soft)'})` : 'var(--soft)'
+  const at = lanes.findIndex((candidate) => candidate.label === lane)
+  const ink = at === -1 ? 'var(--soft)' : `var(--lane-${at + 1}, ${lanes[at]!.color})`
   return { '--lane': ink } as CSSProperties
 }

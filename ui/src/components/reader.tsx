@@ -39,7 +39,7 @@ function PictureGrid({ pictures }: { pictures: Picture[] }) {
     </div>
   )
   return (
-    <section className="part">
+    <section className="part part-pics">
       <h2>{count(pictures.length, 'picture')}</h2>
       {named.length ? grid(named) : null}
       {nearby.length ? (
@@ -114,7 +114,7 @@ function Earlier({ comments }: { comments: BeadComment[] }) {
     setOpen(next)
   }
   return (
-    <section className="part">
+    <section className="part part-earlier">
       <h2>Before that</h2>
       <ol className="thread-list">
         {comments.map((comment) => {
@@ -158,7 +158,7 @@ function Body({ bead }: { bead: BeadDetail }) {
   const send = async (path: string, body: Record<string, unknown>) => toast(await write(token, `/api/issues/${encodeURIComponent(bead.id)}${path}`, body))
 
   return (
-    <article className="reader" style={laneStyle(onWall?.lane ?? null, lanes)}>
+    <article className="reader" style={laneStyle(home?.lane ?? onWall?.lane ?? null, lanes)}>
       <div className="reader-scroll">
         <header className="reader-head">
           <div className="crumbs">
@@ -183,12 +183,12 @@ function Body({ bead }: { bead: BeadDetail }) {
             </span>
           </div>
           {want ? <Tape>{WANT_WORDS[want]}</Tape> : null}
-          <h1>{bead.title}</h1>
+          <h1 className={bead.title.length > 64 ? 'is-long' : undefined}>{bead.title}</h1>
         </header>
 
         <div className="reader-cols">
           <div className="reader-main">
-            <section className="part stands">
+            <section className={`part stands${want ? ' is-yours' : ''}`}>
               <h2>Where it stands</h2>
               {bead.status === 'closed' && bead.close_reason ? <p className="stands-closed">Closed: {bead.close_reason}</p> : null}
               {latest ? (
@@ -221,7 +221,7 @@ function Body({ bead }: { bead: BeadDetail }) {
             ) : null}
 
             {bead.description ? (
-              <section className="part">
+              <section className="part part-what">
                 <h2>What it is</h2>
                 <div className={longText && !wholeText ? 'clamp' : undefined}>
                   <MarkdownText text={bead.description} />
@@ -236,7 +236,7 @@ function Body({ bead }: { bead: BeadDetail }) {
             ) : null}
 
             {bead.links.length ? (
-              <section className="part">
+              <section className="part part-links">
                 <h2>Tied to</h2>
                 <ul className="links">
                   {bead.links.map((link) => (
@@ -281,10 +281,10 @@ function Body({ bead }: { bead: BeadDetail }) {
           </button>
           {bead.status !== 'closed' ? (
             <>
-              <button type="button" className="btn is-plain" onClick={() => void send('/status', { status: 'deferred', until: '+4w' })}>
+              <button type="button" className="quiet" onClick={() => void send('/status', { status: 'deferred', until: '+4w' })}>
                 Snooze 4 weeks
               </button>
-              <button type="button" className="btn is-plain" onClick={() => void send('/status', { status: 'closed' })}>
+              <button type="button" className="quiet" onClick={() => void send('/status', { status: 'closed' })}>
                 Close it
               </button>
             </>

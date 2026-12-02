@@ -48,7 +48,7 @@ function Strand({ home, onTip }: { home: Home; onTip(tip: Tip | null): void }) {
   const holds = selected !== null && model.homeOf.get(selected) === home.id
   return (
     <div className={`strand${open ? ' is-open' : ''}${holds ? ' holds-selected' : ''}`}>
-      <button type="button" className="strand-name" onClick={() => show({ kind: 'home', id: home.id })} aria-pressed={open}>
+      <button type="button" className="strand-name" title={home.title} onClick={() => show({ kind: 'home', id: home.id })} aria-pressed={open}>
         <span>{home.title}</span>
         <b>{home.members.filter((member) => member.bead.type !== 'epic').length}</b>
       </button>

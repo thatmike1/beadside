@@ -1,6 +1,7 @@
 /* beadside, prototype D: strands.
    lilac paper, five lane inks, and one yellow field. yellow means the move is yours, wherever
-   it shows up; a lane's ink only ever colours beads, threads and the lane's own name. */
+   it shows up; a lane's ink only ever colours beads, threads and the lane's own name. the inks
+   go to the config's lanes in order, and a sixth lane falls back to its configured colour. */
 
 :root {
   --paper: oklch(0.945 0.024 302);
@@ -11,11 +12,11 @@
   --hair: oklch(0.2 0.05 295 / 0.16);
   --yours: oklch(0.905 0.172 99);
 
-  --lane-income: oklch(0.55 0.15 155);
-  --lane-job-hunt: oklch(0.5 0.22 300);
-  --lane-infra: oklch(0.5 0.19 258);
-  --lane-fun: oklch(0.6 0.24 5);
-  --lane-life: oklch(0.66 0.18 50);
+  --lane-1: oklch(0.55 0.15 155);
+  --lane-2: oklch(0.5 0.22 300);
+  --lane-3: oklch(0.5 0.19 258);
+  --lane-4: oklch(0.6 0.24 5);
+  --lane-5: oklch(0.66 0.18 50);
   --lane: var(--soft);
 
   --display: 'Stack Sans Notch Variable', 'Figtree Variable', Ubuntu, sans-serif;
@@ -613,7 +614,7 @@ ol {
 
 .strand {
   display: grid;
-  grid-template-columns: minmax(150px, 34%) minmax(0, 1fr);
+  grid-template-columns: minmax(160px, 37%) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
   padding: 6px 0;
@@ -631,6 +632,10 @@ ol {
 }
 
 .strand-name span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-size: 14.5px;
   font-weight: 620;
   line-height: 1.25;
@@ -950,13 +955,47 @@ button.bead[aria-current='true'] {
   text-wrap: balance;
 }
 
+/* one column: the parts of both halves interleave, pictures straight after the standing sentence */
 .reader-cols {
-  display: block;
+  display: flex;
+  flex-direction: column;
 }
 
-.reader-side:empty {
-  display: none;
+.reader-main,
+.reader-side {
+  display: contents;
 }
+
+.stands {
+  order: 1;
+}
+
+.part-pics {
+  order: 2;
+}
+
+.check {
+  order: 3;
+}
+
+.part-what {
+  order: 4;
+}
+
+.part-earlier {
+  order: 5;
+}
+
+.part-links {
+  order: 6;
+}
+
+.reader-head h1.is-long {
+  font-size: 28px;
+  line-height: 1.12;
+  letter-spacing: -0.018em;
+}
+
 
 @container (min-width: 1040px) {
   .reader-cols {
@@ -966,8 +1005,18 @@ button.bead[aria-current='true'] {
     align-items: start;
   }
 
+  .reader-main,
+  .reader-side {
+    display: block;
+    min-width: 0;
+  }
+
   .reader-head h1 {
     font-size: 46px;
+  }
+
+  .reader-head h1.is-long {
+    font-size: 34px;
   }
 }
 
@@ -988,6 +1037,19 @@ button.bead[aria-current='true'] {
 .part-note {
   margin: 18px 0 10px;
   font-size: 13px;
+  color: var(--soft);
+}
+
+.stands.is-yours {
+  padding: 2px 22px 20px;
+  background: var(--yours);
+}
+
+.stands.is-yours > h2 {
+  border-top: 0;
+}
+
+.stands.is-yours .stands-by span {
   color: var(--soft);
 }
 
@@ -1437,33 +1499,55 @@ button.bead[aria-current='true'] {
 }
 
 .note-acts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-  max-width: 300px;
-  padding-bottom: 4px;
+  flex: none;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 8px 16px;
+  justify-items: start;
+  padding-bottom: 2px;
+}
+
+.note-acts .btn:first-child {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  text-align: center;
+}
+
+.quiet {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--soft);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.quiet:hover {
+  background: var(--ink);
+  color: var(--sheet);
+  text-decoration-color: transparent;
 }
 
 /* ---------- toast and picture viewer ---------- */
 
 .toast {
   position: fixed;
-  left: 50%;
-  bottom: 26px;
+  right: 30px;
+  bottom: 118px;
   z-index: 40;
-  max-width: min(620px, 90vw);
+  max-width: min(460px, 90vw);
   padding: 12px 16px 13px;
-  translate: -50% 0;
   background: var(--ink);
   color: var(--sheet);
   box-shadow: 6px 6px 0 var(--yours);
-  font-size: 14.5px;
-  font-weight: 560;
+  font-size: 14px;
   line-height: 1.4;
 }
 
-.toast::first-line {
+.toast b {
+  display: block;
+  font-size: 15.5px;
   font-weight: 680;
 }
 

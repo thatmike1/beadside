@@ -31,11 +31,17 @@ describe('cli flags', () => {
       config: '/tmp/custom.json',
       agentsview: 'http://x:1',
       open: false,
+      readOnly: false,
     })
   })
 
   it('turns the session join off with --no-agentsview', () => {
     expect(parseOptions(['--no-agentsview']).agentsview).toBeNull()
+  })
+
+  it('reads --read-only as prototype mode, off by default', () => {
+    expect(parseOptions([]).readOnly).toBe(false)
+    expect(parseOptions(['--read-only']).readOnly).toBe(true)
   })
 
   it('rejects a port outside the range and an unknown flag', () => {

@@ -40,7 +40,7 @@ export function Row({
       aria-current={selected === bead.id}
       data-bead={bead.id}
       onClick={() => select(bead.id)}
-      style={laneStyle(bead.lane, lanes)}
+      style={laneStyle(home?.lane ?? bead.lane, lanes)}
     >
       {bead.pic ? <img className="row-pic" src={picUrl(bead.pic)} alt="" loading="lazy" decoding="async" /> : null}
       <span className="row-text">

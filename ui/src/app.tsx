@@ -49,6 +49,14 @@ function writeRoute(route: Route, replace: boolean): void {
   else history.pushState(null, '', hash)
 }
 
+/** a message as its first sentence, capitalised, and the rest */
+function sentence(text: string): [string, string] {
+  const cut = text.indexOf('. ')
+  const head = cut === -1 ? text : text.slice(0, cut + 1)
+  const rest = cut === -1 ? '' : text.slice(cut + 1)
+  return [head.charAt(0).toUpperCase() + head.slice(1), rest ? ` ${rest.trim().charAt(0).toUpperCase()}${rest.trim().slice(1)}.` : '']
+}
+
 function useWide(): boolean {
   const [wide, setWide] = useState(() => matchMedia(WIDE).matches)
   useEffect(() => {
@@ -262,7 +270,8 @@ export function App() {
       </main>
       {toastText ? (
         <div className="toast" role="status">
-          {toastText}
+          <b>{sentence(toastText)[0]}</b>
+          {sentence(toastText)[1]}
         </div>
       ) : null}
       {viewer ? (
