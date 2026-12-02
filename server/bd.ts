@@ -438,7 +438,7 @@ function parseJson<T>(raw: string, what: string): T {
 }
 
 /**
- * the read-only allowlist for prototype mode: a bd invocation passes only when its subcommand
+ * the read-only allowlist (`beadside --read-only`): a bd invocation passes only when its subcommand
  * reads. anything else (create, update, close, reopen, delete, comments add, label, defer, dep,
  * kv set, sync, q, import, and any subcommand not named here) is refused before it spawns.
  * returns null when the call may run, or why it may not.
@@ -475,7 +475,7 @@ export function readOnlyRefusal(args: readonly string[]): string | null {
 /** a write refused by a read-only client; nothing was spawned */
 export class ReadOnlyError extends BdError {
   constructor(what: string) {
-    super(`prototype: not saved (read-only board refused ${what})`, 403)
+    super(`not saved: this board is read-only (refused ${what})`, 403)
     this.name = 'ReadOnlyError'
   }
 }
@@ -497,7 +497,7 @@ export class BeadsClient {
   private readonly runner: Runner
   private readonly follower: Follower
 
-  /** true when every write is refused before it spawns (the prototype board) */
+  /** true when every write is refused before it spawns (`beadside --read-only`) */
   readonly readOnly: boolean
 
   constructor(repo: string, runner?: Runner, options: { actor?: string; follower?: Follower; readOnly?: boolean } = {}) {

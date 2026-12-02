@@ -86,24 +86,32 @@ const validId = (id: string) => {
   }
 }
 
+/** per bead, the newest reply any device marked seen, over every `seenKey` in the kv list */
+export function seenMarkers(kv: Record<string, string>): Record<string, string> {
+  const seen: Record<string, string> = {}
+  for (const [key, value] of Object.entries(kv)) {
+    if (!key.startsWith(SEEN_PREFIX)) continue
+    const rest = key.slice(SEEN_PREFIX.length)
+    const dot = rest.indexOf('.')
+    const id = dot > 0 ? rest.slice(dot + 1) : ''
+    const at = Date.parse(value)
+    if (!validId(id) || Number.isNaN(at)) continue
+    const known = seen[id]
+    if (!known || Date.parse(known) < at) seen[id] = value
+  }
+  return seen
+}
+
 /**
  * merges every device's keys: a bead counts as seen at the newest reply any device opened it
  * at, and the day's picks are the ones the first device to draw that day stored, so both
  * boards settle on the same three once their syncs meet. malformed values are skipped.
  */
 export function readInboxState(kv: Record<string, string>, day: string, device: string): InboxState {
-  const seen: Record<string, string> = {}
+  const seen = seenMarkers(kv)
   let first: { at: string; device: string; ids: string[] } | null = null
   for (const [key, value] of Object.entries(kv)) {
-    if (key.startsWith(SEEN_PREFIX)) {
-      const rest = key.slice(SEEN_PREFIX.length)
-      const dot = rest.indexOf('.')
-      const id = dot > 0 ? rest.slice(dot + 1) : ''
-      const at = Date.parse(value)
-      if (!validId(id) || Number.isNaN(at)) continue
-      const known = seen[id]
-      if (!known || Date.parse(known) < at) seen[id] = value
-    } else if (key.startsWith(PICKS_PREFIX)) {
+    if (key.startsWith(PICKS_PREFIX)) {
       const from = key.slice(PICKS_PREFIX.length)
       let parsed: unknown
       try {

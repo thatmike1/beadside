@@ -1,10 +1,10 @@
-// turns one `bd export` into what the prototype shows: a summary per bead (its live state as a
-// headline, why it waits on Mike, its home and its pictures) and, on demand, the full detail
-import { classifyAuthor, type HumanIdentity } from '../authors'
-import type { Comment, Issue, IssueWithComments } from '../bd'
-import type { ResolvedBoardConfig } from '../config'
-import { parseAsk } from '../asks'
-import { isDeferred, parseTry } from '../tries'
+// turns one `bd export` into what the board shows: a summary per bead (its live state as a
+// headline, why it waits on the human, its home and its pictures) and, on demand, the full detail
+import { agentReply, classifyAuthor, type HumanIdentity } from './authors'
+import type { Comment, Issue, IssueWithComments } from './bd'
+import type { ResolvedBoardConfig } from './config'
+import { parseAsk } from './asks'
+import { isDeferred, parseTry } from './tries'
 import type {
   AskView,
   BeadDetail,
@@ -18,12 +18,12 @@ import type {
   TryView,
   WaitKind,
   Who,
-} from '../../ui/src/board-types'
+} from '../ui/src/board-types'
 import type { PictureIndex, PictureText } from './pictures'
 
 const SUMMARY_PICTURES = 6
 
-/** the id without its repo prefix: `ccChat-general-1x78.1` gives `1x78.1` */
+/** the id without its repo prefix: `my-repo-1x78.1` gives `1x78.1` */
 export function shortOf(id: string): string {
   const base = id.replace(/(\.\d+)+$/, '')
   const cut = base.lastIndexOf('-')
@@ -135,33 +135,35 @@ export interface BoardModel {
   byId: Map<string, Built>
 }
 
-/** seen markers from bd kv: bead id → the newest reply time any device marked seen */
-export function seenFromKv(kv: Record<string, string>): Map<string, string> {
-  const out = new Map<string, string>()
-  for (const [key, value] of Object.entries(kv)) {
-    const match = /^beadside\.seen\.[^.]+\.(.+)$/.exec(key)
-    if (!match) continue
-    const id = match[1]!
-    if (!out.has(id) || value > out.get(id)!) out.set(id, value)
-  }
-  return out
+/** a label some backlogs use for a few minutes of manual work only the human can do */
+const QUICK_JOB = 'quick-job'
+
+const timeOf = (iso: string | null | undefined): number => {
+  const t = iso ? Date.parse(iso) : Number.NaN
+  return Number.isNaN(t) ? Number.NaN : t
 }
 
+/**
+ * @param seen per bead, the newest reply any device marked seen (`seenMarkers` over `bd kv`)
+ * @param pictures the picture index, or null to find none
+ */
 export function buildBoard(
   corpus: IssueWithComments[],
   config: ResolvedBoardConfig,
   human: HumanIdentity,
-  pictures: PictureIndex,
-  seen: Map<string, string>,
+  pictures: PictureIndex | null,
+  seen: Record<string, string>,
   now = new Date(),
 ): BoardModel {
   const laneLabels = config.lanes.map((lane) => lane.label)
-  const waitingLabels = new Set(config.waiting?.labels ?? [])
-  const thoughtLabel = config.thoughts?.label ?? 'random-thought'
-  const tryLabel = config.tryIt?.label ?? 'try-it'
+  // a call only the human can make: the inbox labels (by default the ones a note offers to clear)
+  const decideLabels = new Set(config.inbox.labels)
+  const waitingLabels = new Set(config.waiting.labels)
+  const thoughtLabel = config.thoughts?.label ?? null
+  const tryLabel = config.tryIt?.label ?? null
   const tryKey = config.tryIt?.key ?? 'try'
-  const askKey = config.asks?.key ?? 'ask'
-  const noteLabel = config.note?.addLabel ?? 'from-mike'
+  const askKey = config.asks?.key ?? null
+  const noteLabel = config.note.addLabel
 
   const parents = new Map<string, string | null>()
   const childCount = new Map<string, number>()
@@ -195,40 +197,43 @@ export function buildBoard(
     const labels = issue.labels
     const open = issue.status !== 'closed'
 
+    const readyToTry = open && tryLabel !== null && labels.includes(tryLabel)
+    // the same reading as the inbox's replies: the newest agent comment after the human's note
+    const reply = open ? agentReply(comments, human) : null
+    const seenAt = timeOf(seen[issue.id])
+    const replySeen = reply !== null && !Number.isNaN(seenAt) && seenAt >= timeOf(reply.at)
+
     // why it waits, strongest first
     let wait: WaitKind | null = null
     let waitAt: string | null = null
     let question: string | null = null
     if (open) {
-      const ask = parseAsk(issue['metadata'], askKey)
-      const lastHuman = [...sorted].reverse().find((c) => classifyAuthor(c.author, human).self)
-      const lastAgent = [...sorted].reverse().find((c) => classifyAuthor(c.author, human).kind === 'agent')
-      const reply = lastHuman && lastAgent && lastAgent.created_at > lastHuman.created_at ? lastAgent : null
-      const replySeen = reply && (seen.get(issue.id) ?? '') >= reply.created_at
-      if (labels.includes('needs-mike')) {
+      const ask = askKey ? parseAsk(issue['metadata'], askKey) : null
+      if (labels.some((label) => decideLabels.has(label))) {
         wait = 'decide'
         waitAt = newest?.created_at ?? issue.updated_at
       } else if (ask && !ask.answered) {
         wait = 'ask'
-        question = ask.question
         waitAt = ask.last_raised ?? issue.updated_at
       } else if (reply && !replySeen) {
         wait = 'reply'
-        waitAt = reply.created_at
-      } else if (labels.includes('quick-job')) {
+        waitAt = reply.at
+      } else if (labels.includes(QUICK_JOB)) {
         wait = 'quick'
         waitAt = issue.updated_at
-      } else if (labels.includes(tryLabel) && !isDeferred(issue, now)) {
+      } else if (readyToTry && !isDeferred(issue, now)) {
         wait = 'try'
         waitAt = str(parseTry(issue['metadata'], tryKey)?.shipped) || issue.updated_at
-      } else if (labels.some((label) => waitingLabels.has(label) && label !== 'needs-mike')) {
+      } else if (labels.some((label) => waitingLabels.has(label) && !decideLabels.has(label))) {
         wait = 'talk'
         waitAt = issue.updated_at
       }
       if (ask && !ask.answered) question = ask.question
     }
+    const metadata = issue['metadata']
+    const kept = metadata && typeof metadata === 'object' ? str((metadata as Record<string, unknown>)['kept_at']) || null : null
 
-    const found = pictures.collect(textsOf(entry))
+    const found = pictures ? pictures.collect(textsOf(entry)) : { pictures: [], missing: [], refs: {} }
     // pictures written into the bead lead; ones from files it links follow, and stay off its rows
     const all: PictureRef[] = found.pictures.map(({ key, name, from, at }) => ({ key, name, from, at }))
     const direct = all.filter((p) => !p.from.startsWith('linked file'))
@@ -239,8 +244,12 @@ export function buildBoard(
       short: shortOf(issue.id),
       title: issue.title,
       status: issue.status,
+      priority: issue.priority,
       type: issue.issue_type,
       labels,
+      due: str(issue.due_at) || null,
+      defer: str(issue['defer_until']) || null,
+      kept,
       lane: laneOf(issue.id),
       parent: parents.get(issue.id) ?? null,
       created: issue.created_at,
@@ -250,10 +259,13 @@ export function buildBoard(
       lead: splitHeadline(issue.description).headline,
       wait,
       waitAt,
+      reply,
+      replySeen,
       question,
-      thought: labels.includes(thoughtLabel),
+      thought: thoughtLabel !== null && labels.includes(thoughtLabel),
+      readyToTry,
       filedBy: filedByOf(issue, human),
-      unreadNote: labels.includes(noteLabel),
+      unreadNote: noteLabel !== null && labels.includes(noteLabel),
       pictures: direct.slice(0, SUMMARY_PICTURES),
       pictureTotal: direct.length,
       children: childCount.get(issue.id) ?? 0,
@@ -305,12 +317,15 @@ function askView(issue: Issue, key: string): AskView | null {
   return { question: ask.question, options: ask.options, lean: ask.lean, why: ask.why }
 }
 
+/** what a detail adds beyond the export: the joins and the read marker, filled by the app */
+export type DetailJoins = 'noteRead' | 'sessions' | 'noteLines'
+
 export function detailOf(
   model: BoardModel,
   id: string,
   config: ResolvedBoardConfig,
   human: HumanIdentity,
-): BeadDetail | null {
+): Omit<BeadDetail, DetailJoins> | null {
   const built = model.byId.get(id)
   if (!built) return null
   const { issue, comments } = built.entry
@@ -350,7 +365,8 @@ export function detailOf(
     pictures: built.pictures,
     missing: built.missing,
     refs: built.refs,
-    tryKit: tryView(issue, config.tryIt?.key ?? 'try'),
-    ask: askView(issue, config.asks?.key ?? 'ask'),
+    tryKit: config.tryIt ? tryView(issue, config.tryIt.key) : null,
+    ask: config.asks ? askView(issue, config.asks.key) : null,
+    clearable: config.note.offerToClear.filter((label) => issue.labels.includes(label)),
   }
 }

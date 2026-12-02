@@ -113,6 +113,26 @@ export interface ResolvedDerivedConfig {
   hotChips: string[]
 }
 
+export interface PicturesConfig {
+  /**
+   * folders pictures may be served from, besides the repo itself, which is always one. `~/`
+   * expands to the home folder; a relative path is read against the repo
+   */
+  roots?: string[]
+  /**
+   * folders a relative picture path in a bead is read against, in order, after the repo. a
+   * picture moved from one base to another at the same relative path is still found. each
+   * must also sit under a root
+   */
+  bases?: string[]
+}
+
+export interface ResolvedPicturesConfig {
+  /** as written, unexpanded; `pictureFolders` in pictures.ts expands them against the repo */
+  roots: string[]
+  bases: string[]
+}
+
 export interface HumanConfig {
   id: string
   name?: string | null
@@ -135,6 +155,8 @@ export interface BoardConfig {
   tryIt?: TryItConfig | null
   /** extra Host names the board answers under, besides loopback: a tailscale or proxy name */
   hosts?: string[]
+  /** where the pictures beads point at may be read from; the repo alone when absent */
+  pictures?: PicturesConfig | null
 }
 
 export interface ResolvedBoardConfig {
@@ -157,6 +179,7 @@ export interface ResolvedBoardConfig {
   tryIt: ResolvedTryItConfig | null
   /** Host names the board answers under besides loopback, lowercased; `name` or `name:port` */
   hosts: string[]
+  pictures: ResolvedPicturesConfig
   derived: ResolvedDerivedConfig
 }
 
@@ -413,6 +436,25 @@ export function resolveConfig(raw: unknown): ResolvedBoardConfig {
     }
   }
 
+  const pictures: ResolvedPicturesConfig = { roots: [], bases: [] }
+  if (obj['pictures'] !== undefined && obj['pictures'] !== null) {
+    if (typeof obj['pictures'] !== 'object' || Array.isArray(obj['pictures'])) {
+      throw new ConfigError('pictures must be an object with roots and bases', 'pictures')
+    }
+    const p = obj['pictures'] as Record<string, unknown>
+    for (const field of ['roots', 'bases'] as const) {
+      const value = p[field]
+      if (value === undefined || value === null) continue
+      if (!Array.isArray(value)) throw new ConfigError(`pictures.${field} must be an array of folder paths`, `pictures.${field}`)
+      value.forEach((entry, i) => {
+        if (typeof entry !== 'string' || !entry.trim() || entry.includes('\0')) {
+          throw new ConfigError(`pictures.${field}[${i}] must be a folder path`, `pictures.${field}[${i}]`)
+        }
+        pictures[field].push(entry.trim())
+      })
+    }
+  }
+
   const allFlagsSet = new Set<string>([
     ...waiting.labels,
     ...(noteConfig.addLabel ? [noteConfig.addLabel] : []),
@@ -449,6 +491,7 @@ export function resolveConfig(raw: unknown): ResolvedBoardConfig {
     asks,
     tryIt,
     hosts,
+    pictures,
     derived,
   }
 }

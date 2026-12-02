@@ -49,6 +49,32 @@ export interface PictureText {
   text: string
 }
 
+/** a configured folder as an absolute path: `~/` is the home folder, a relative path sits in the repo */
+export function expandFolder(entry: string, repo: string, home = homedir()): string {
+  if (entry === '~') return home
+  if (entry.startsWith('~/')) return join(home, entry.slice(2))
+  return isAbsolute(entry) ? normalize(entry) : join(repo, entry)
+}
+
+/**
+ * the folders a board over `repo` reads pictures from: the repo first, then the configured
+ * roots, and the bases relative references are tried against, the repo first. duplicates drop
+ */
+export function pictureFolders(
+  pictures: { roots: readonly string[]; bases: readonly string[] },
+  repo: string,
+  home = homedir(),
+): { roots: string[]; bases: string[] } {
+  const expand = (list: readonly string[]) => [...new Set([repo, ...list.map((entry) => expandFolder(entry, repo, home))])]
+  return { roots: expand(pictures.roots), bases: expand(pictures.bases) }
+}
+
+/** where thumbnails are cached: `$XDG_CACHE_HOME/beadside/thumbs`, else `~/.cache/beadside/thumbs` */
+export function thumbFolder(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
+  const cache = env['XDG_CACHE_HOME'] && isAbsolute(env['XDG_CACHE_HOME']) ? env['XDG_CACHE_HOME'] : join(home, '.cache')
+  return join(cache, 'beadside', 'thumbs')
+}
+
 /** the key a client asks for; derived from the real path, never parsed back into one */
 export function keyOf(path: string): string {
   return createHash('sha1').update(path).digest('hex').slice(0, 16)

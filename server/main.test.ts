@@ -31,7 +31,13 @@ describe('cli flags', () => {
       config: '/tmp/custom.json',
       agentsview: 'http://x:1',
       open: false,
+      readOnly: false,
     })
+  })
+
+  it('turns every write off with --read-only', () => {
+    expect(parseOptions([]).readOnly).toBe(false)
+    expect(parseOptions(['--read-only']).readOnly).toBe(true)
   })
 
   it('turns the session join off with --no-agentsview', () => {

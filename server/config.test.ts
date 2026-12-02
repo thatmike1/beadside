@@ -268,3 +268,22 @@ describe('loadConfig', () => {
     )
   })
 })
+
+describe('pictures config', () => {
+  it('defaults to no extra folders, so the board reads pictures from the repo alone', () => {
+    expect(resolveConfig({}).pictures).toEqual({ roots: [], bases: [] })
+  })
+
+  it('keeps the folders as written, for the server to expand against the repo', () => {
+    expect(resolveConfig({ pictures: { roots: ['~/Pictures', ' shots '], bases: ['~/attic'] } }).pictures).toEqual({
+      roots: ['~/Pictures', 'shots'],
+      bases: ['~/attic'],
+    })
+  })
+
+  it('rejects anything but arrays of non-empty paths', () => {
+    expect(() => resolveConfig({ pictures: ['~/Pictures'] })).toThrow(/pictures must be an object/)
+    expect(() => resolveConfig({ pictures: { roots: '~/Pictures' } })).toThrow(/pictures.roots must be an array/)
+    expect(() => resolveConfig({ pictures: { bases: [''] } })).toThrow(/pictures.bases\[0\]/)
+  })
+})

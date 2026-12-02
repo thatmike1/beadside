@@ -1,4 +1,4 @@
-// the prototype's wire types, shared by the server (server/proto) and the ui
+// the board's wire types, shared by the server (server/board.ts, server/app.ts) and the ui
 
 export type Status = 'open' | 'in_progress' | 'blocked' | 'deferred' | 'pinned' | 'closed'
 
@@ -40,14 +40,29 @@ export interface StateLine {
   more: boolean
 }
 
+/** the agent comment that answered the human's latest note */
+export interface ReplyMark {
+  at: string
+  /** the agent's display name */
+  name: string
+}
+
 export interface BeadSummary {
   id: string
   /** the id without the repo prefix, `1x78.1` */
   short: string
   title: string
   status: Status
+  /** 0 is highest */
+  priority: number
   type: string
   labels: string[]
+  /** bd's due date, ISO, or null */
+  due: string | null
+  /** bd's defer date, ISO, or null: a snooze ends then */
+  defer: string | null
+  /** the day a stale bead was last kept (`kept_at` metadata), or null */
+  kept: string | null
   /** the money-proximity lane label, own or the parent's */
   lane: string | null
   parent: string | null
@@ -59,11 +74,20 @@ export interface BeadSummary {
   /** the description's first sentence, for beads with no comments yet */
   lead: string
   wait: WaitKind | null
+  /**
+   * the newest agent comment after the human's latest note, seen or not. `wait` is `reply` only
+   * while it is unseen; opening the bead marks it seen with `markSeen(id, reply.at)`
+   */
+  reply: ReplyMark | null
+  /** true once any device marked `reply` seen */
+  replySeen: boolean
   /** when it started waiting, as far as the data says */
   waitAt: string | null
   /** for an ask, the question */
   question: string | null
   thought: boolean
+  /** open and carrying the try-it label, snoozed or not; `wait` says whether it waits now */
+  readyToTry: boolean
   /** who wrote the bead down, from created_by and, when that is a shared name, the text */
   filedBy: FiledBy
   /** Mike's note an agent has not read yet (from-mike) */
@@ -85,7 +109,12 @@ export interface LaneInfo {
 export interface BoardPayload {
   generated: string
   repo: string
+  /** the human's display name */
   human: string
+  /** true when the server refuses every write (`--read-only`) */
+  readOnly: boolean
+  /** true while the server follows the store's journal and pushes changes on /api/events */
+  live: boolean
   lanes: LaneInfo[]
   beads: BeadSummary[]
 }
@@ -137,6 +166,33 @@ export interface AskView {
   why: string | null
 }
 
+/** when an agent session read the human's latest note: the note flag came off, or an agent replied */
+export interface NoteReadView {
+  at: string
+  who: Who
+  name: string
+  /** label: the flag's removal in bd's audit events; reply: the first agent comment after the note */
+  source: 'label' | 'reply'
+}
+
+/** an agent session that mentions the bead (AgentsView, when configured) */
+export interface SessionView {
+  session_id: string
+  title: string
+  prompt?: string
+  day: string
+  modified: string
+  agent: string
+  url: string
+}
+
+/** a line in the notes folder that mentions the bead */
+export interface NoteLineView {
+  file: string
+  line: number
+  excerpt: string
+}
+
 export interface BeadDetail {
   summary: BeadSummary
   description: string
@@ -153,6 +209,14 @@ export interface BeadDetail {
   refs: Record<string, string>
   tryKit: TryView | null
   ask: AskView | null
+  /** labels a note offers to clear that this bead carries (`note.offerToClear`), for the note box's toggle */
+  clearable: string[]
+  /** when the human's latest note was read; null while it is unread or there is none */
+  noteRead: NoteReadView | null
+  /** null when no AgentsView is configured or it did not answer */
+  sessions: SessionView[] | null
+  /** lines in the notes folder (`notesDir`) that mention the bead */
+  noteLines: NoteLineView[]
 }
 
 export interface SearchHitView {
@@ -170,8 +234,8 @@ export interface SearchPayload {
   hits: SearchHitView[]
 }
 
-/** what a write answers in the prototype */
-export interface NotSaved {
+/** what a write answers on a board started with --read-only */
+export interface WriteRefusal {
   error: string
-  prototype: true
+  readOnly: true
 }

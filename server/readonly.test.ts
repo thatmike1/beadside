@@ -1,4 +1,4 @@
-// the prototype board runs over a real backlog: every write must be refused before bd spawns
+// a board started with --read-only runs over a real backlog: every write must be refused before bd spawns
 import { describe, expect, it } from 'vitest'
 import { BeadsClient, ReadOnlyError, readOnlyRefusal, type Runner } from './bd'
 
@@ -50,15 +50,15 @@ describe('read-only guard', () => {
     }
   })
 
-  it('a read-only client never spawns a write and answers "prototype: not saved"', async () => {
+  it('a read-only client never spawns a write and answers "not saved: this board is read-only"', async () => {
     const { calls, runner } = recordingRunner()
     const client = new BeadsClient('/repo', runner, { readOnly: true, actor: 'human:mike' })
 
     await expect(client.comment('x-1', 'a note', { addLabel: 'from-mike' })).rejects.toBeInstanceOf(ReadOnlyError)
-    await expect(client.kvSet('beadside.seen.dev.x-1', '2026-12-02T00:00:00Z')).rejects.toThrow(/prototype: not saved/)
-    await expect(client.create('a thought', ['random-thought'])).rejects.toThrow(/prototype: not saved/)
-    await expect(client.setStatus('x-1', 'closed')).rejects.toThrow(/prototype: not saved/)
-    await expect(client.remove('x-1')).rejects.toThrow(/prototype: not saved/)
+    await expect(client.kvSet('beadside.seen.dev.x-1', '2026-12-02T00:00:00Z')).rejects.toThrow(/not saved: this board is read-only/)
+    await expect(client.create('a thought', ['random-thought'])).rejects.toThrow(/not saved: this board is read-only/)
+    await expect(client.setStatus('x-1', 'closed')).rejects.toThrow(/not saved: this board is read-only/)
+    await expect(client.remove('x-1')).rejects.toThrow(/not saved: this board is read-only/)
 
     // only the read setStatus does first got through; no write reached the runner
     expect(calls.every((args) => readOnlyRefusal(args) === null)).toBe(true)

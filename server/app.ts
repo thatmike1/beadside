@@ -1,9 +1,10 @@
 // the http surface described in docs/api.md. every route maps to one fixed bd
 // argument shape; the client never gets to name a command or a flag.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { createReadStream, existsSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute } from 'node:path'
+import { Readable } from 'node:stream'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
@@ -11,7 +12,8 @@ import { streamSSE } from 'hono/streaming'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { agentReply, classifyAuthor, humanNoteAt, defaultHuman, type HumanIdentity } from './authors'
 import { answeredAsk, askEntries, assertVia, parseAsk, postedAlready, raisedSince, rawAsk } from './asks'
-import { assertId, BdError, type BeadsClient, type Issue, type IssueWithComments, type Status } from './bd'
+import { assertId, BdError, ReadOnlyError, type BeadsClient, type Issue, type IssueWithComments, type Status } from './bd'
+import { buildBoard, detailOf, type BoardModel } from './board'
 import { resolveConfig, type ResolvedBoardConfig } from './config'
 import {
   assertDay,
@@ -23,10 +25,12 @@ import {
   picksValue,
   readInboxState,
   seenKey,
+  seenMarkers,
 } from './inbox-state'
 import { notesFor, sessionsFor } from './joins'
 import { LiveFeed, type LiveFeedOptions, type LiveState } from './live'
 import { noteRead } from './note-read'
+import type { PictureIndex } from './pictures'
 import { DEFAULT_LIMIT, SCOPES, searchIssues, type SearchScope } from './search'
 import {
   assertVerdict,
@@ -41,6 +45,7 @@ import {
   withPending,
   type TryLast,
 } from './tries'
+import type { BeadDetail, BoardPayload, NoteReadView, WriteRefusal } from '../ui/src/board-types'
 
 export interface AppConfig {
   client: BeadsClient
@@ -57,6 +62,8 @@ export interface AppConfig {
   device?: string
   /** follow the events journal and push changes; off unless given (tests stay spawn-free) */
   live?: LiveOptions | false
+  /** the pictures beads point at, served by key from /api/pictures; none when omitted */
+  pictures?: PictureIndex | null
 }
 
 export type LiveOptions = Partial<Omit<LiveFeedOptions, 'follow' | 'onChange' | 'onState'>> & {
@@ -173,11 +180,18 @@ const MAX_SEARCH_LIMIT = 500
 const RECONCILE_MS = 30_000
 const KEEPALIVE_MS = 25_000
 const SETTLE_RETRY_MS = 60_000
+/** the thumbnail widths /api/pictures/:key?w= serves */
+const THUMB_SIZES = new Set([240, 480, 960])
 
 interface CorpusEntry {
   at: number
   corpus: IssueWithComments[]
   fingerprint: string
+}
+
+interface KvEntry {
+  at: number
+  kv: Record<string, string>
 }
 
 /** builds the Hono app alone, for callers that never turn the live feed on */
@@ -193,6 +207,7 @@ export function createBoard(config: AppConfig): Board {
   const human = config.human ?? defaultHuman(process.env['USER'] ?? process.env['USERNAME'] ?? 'unknown')
   const uiDist = config.uiDist ?? null
   const device = config.device ?? deviceName()
+  const pictures = config.pictures ?? null
 
   // one export serves the list, search and ids. without the live feed a list read always
   // re-exports; with it the cache holds until the feed, a write or the reconcile says otherwise.
@@ -202,9 +217,18 @@ export function createBoard(config: AppConfig): Board {
   let generation = 0
   // the store as the last finished export saw it, so a reconcile can skip an export that would match
   let exportedStamp: string | null = null
+  // the inbox's kv keys (seen markers, stale picks), cached beside the export: a sync can bring
+  // another device's markers with it, so whatever drops the export drops these too
+  let kvCache: KvEntry | null = null
+  let kvGeneration = 0
+  const invalidateKv = () => {
+    kvGeneration += 1
+    kvCache = null
+  }
   const invalidate = () => {
     generation += 1
     cache = null
+    invalidateKv()
   }
   const exportCorpus = (): Promise<CorpusEntry> => {
     if (inflight && inflight.generation === generation) return inflight.promise
@@ -228,6 +252,24 @@ export function createBoard(config: AppConfig): Board {
   const loadCorpus = async (maxAgeMs: number): Promise<IssueWithComments[]> => {
     if (cache && Date.now() - cache.at < maxAgeMs) return cache.corpus
     return (await exportCorpus()).corpus
+  }
+  const loadKv = async (maxAgeMs: number): Promise<Record<string, string>> => {
+    if (kvCache && Date.now() - kvCache.at < maxAgeMs) return kvCache.kv
+    const started = kvGeneration
+    // a store without kv support still shows the board, with every reply unseen
+    const kv = await client.kvList(KV_PREFIX).catch(() => ({}))
+    if (started === kvGeneration) kvCache = { at: Date.now(), kv }
+    return kv
+  }
+  // the board model is rebuilt only when the export or the seen markers it was built from change
+  let built: { corpus: IssueWithComments[]; kv: Record<string, string>; model: BoardModel } | null = null
+  const loadModel = async (maxAgeMs: number): Promise<BoardModel> => {
+    const corpus = await loadCorpus(maxAgeMs)
+    const kv = await loadKv(maxAgeMs)
+    if (built && built.corpus === corpus && built.kv === kv) return built.model
+    const model = buildBoard(corpus, boardConfig, human, pictures, seenMarkers(kv))
+    built = { corpus, kv, model }
+    return model
   }
 
   // browsers on /api/events
@@ -296,7 +338,7 @@ export function createBoard(config: AppConfig): Board {
   const settleTried = new Map<string, number>()
   const settleUnfinished = (corpus: IssueWithComments[]) => {
     const tries = boardConfig.tryIt
-    if (!tries) return
+    if (!tries || client.readOnly) return
     for (const { issue } of corpus) {
       if (!unfinishedWorks(issue, tries.label, tries.key)) continue
       if (Date.now() - (settleTried.get(issue.id) ?? 0) < SETTLE_RETRY_MS) continue
@@ -318,6 +360,10 @@ export function createBoard(config: AppConfig): Board {
   const createdHere = new Set<string>()
 
   app.onError((error, c) => {
+    if (error instanceof ReadOnlyError) {
+      const body: WriteRefusal = { error: 'not saved: this board is read-only (started with --read-only)', readOnly: true }
+      return c.json(body, 403)
+    }
     if (error instanceof BdError) return c.json({ error: error.message }, error.status as ContentfulStatusCode)
     const message = error instanceof Error ? error.message : 'server error'
     return c.json({ error: message }, 500)
@@ -349,8 +395,63 @@ export function createBoard(config: AppConfig): Board {
 
   app.get('/api/session', (c) =>
     // config.human is filled with the identity in use, so the ui never has to guess the default
-    c.json({ token, repo, agentsview, me: human.id, human, config: { ...boardConfig, human } }),
+    c.json({ token, repo, agentsview, me: human.id, human, readOnly: client.readOnly, device, config: { ...boardConfig, human } }),
   )
+
+  // the board in one read: a summary per bead with why it waits, its home and its pictures
+  app.get('/api/board', async (c) => {
+    const model = await loadModel(listAge())
+    const body: BoardPayload = {
+      generated: new Date().toISOString(),
+      repo: repo.name,
+      human: human.name,
+      readOnly: client.readOnly,
+      live: isLive(),
+      lanes: boardConfig.lanes.map((lane) => ({ label: lane.label, note: lane.note ?? '', glyph: lane.glyph, color: lane.color })),
+      beads: model.beads,
+    }
+    return c.json(body)
+  })
+
+  // one bead in full: its texts, thread, links, pictures, kit and question from the export, plus
+  // the two joins and the note's read marker, which only the per-bead reads have
+  app.get('/api/beads/:id', async (c) => {
+    const id = assertId(c.req.param('id'))
+    const model = await loadModel(searchAge())
+    const base = detailOf(model, id, boardConfig, human)
+    if (!base) throw new BdError(`no such bead: ${id}`, 404)
+    const { issue, comments } = model.byId.get(id)!.entry
+    const [sessions, noteLines, events] = await Promise.all([
+      sessionsFor(id, agentsview),
+      notesFor(id, repo.path, boardConfig.notesDir),
+      client.auditEvents(id).catch(() => []),
+    ])
+    const read = noteRead({ comments, events, labels: issue.labels, flag: boardConfig.note.addLabel, human })
+    const noteReadView: NoteReadView | null = read
+      ? { at: read.at, who: read.by.self ? 'mike' : read.by.kind === 'agent' ? 'agent' : 'other', name: read.by.name, source: read.source }
+      : null
+    const body: BeadDetail = { ...base, noteRead: noteReadView, sessions, noteLines }
+    return c.json(body)
+  })
+
+  // a picture a bead points at, by the key the board handed out; never an arbitrary path
+  app.get('/api/pictures/:key', async (c) => {
+    if (!pictures) throw new BdError('no such picture', 404)
+    const key = c.req.param('key')
+    const size = Number(c.req.query('w') ?? 0)
+    const path = THUMB_SIZES.has(size) ? await pictures.thumbnail(key, size) : pictures.pathOf(key)
+    if (!path || !existsSync(path)) throw new BdError('no such picture', 404)
+    const stat = statSync(path)
+    const type = path.endsWith('.webp') ? 'image/webp' : pictures.mimeOf(path)
+    return new Response(Readable.toWeb(createReadStream(path)) as ReadableStream, {
+      headers: {
+        'content-type': type,
+        'content-length': String(stat.size),
+        'cache-control': 'private, max-age=3600',
+        'x-content-type-options': 'nosniff',
+      },
+    })
+  })
 
   // each issue carries `agent_reply`: the newest agent comment after the human's latest note,
   // and `note_at`, that note's time, which the export has and the issue record does not
@@ -671,6 +772,7 @@ export function createBoard(config: AppConfig): Board {
       const current = (await client.kvList(key))[key]
       if (current && Date.parse(current) >= Date.parse(at)) return current
       await client.kvSet(key, at)
+      invalidateKv()
       return at
     }, false)
     return c.json({ id, at: stored })
@@ -686,6 +788,7 @@ export function createBoard(config: AppConfig): Board {
       const current = readInboxState(await client.kvList(KV_PREFIX), day, device)
       if (current.picks) return current
       await client.kvSet(picksKey(device), picksValue({ day, ids }, new Date()))
+      invalidateKv()
       return readInboxState(await client.kvList(KV_PREFIX), day, device)
     }, false)
     return c.json(stored)

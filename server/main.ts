@@ -12,6 +12,7 @@ import { defaultHuman, type HumanIdentity } from './authors'
 import { BdError, BeadsClient } from './bd'
 import { loadConfig, type ResolvedBoardConfig } from './config'
 import { clearState, findState, startDetached, stopBoard, writeState } from './daemon'
+import { PictureIndex, pictureFolders, thumbFolder } from './pictures'
 import { DEFAULT_LIMIT, SCOPES, searchIssues, type SearchResult, type SearchScope } from './search'
 
 const DEFAULT_PORT = 1338
@@ -25,9 +26,11 @@ export interface Options {
   agentsview: string | null | undefined
   config?: string
   open: boolean
+  /** every write is refused before bd runs, so the board can be shown over a real backlog */
+  readOnly: boolean
 }
 
-/** parses `beadside [--repo <path>] [--port <n>] [--config <path>] [--agentsview <url>|--no-agentsview] [--no-open]` */
+/** parses `beadside [--repo <path>] [--port <n>] [--config <path>] [--agentsview <url>|--no-agentsview] [--no-open] [--read-only]` */
 export function parseOptions(argv: string[]): Options {
   const { values } = parseArgs({
     args: argv,
@@ -38,6 +41,7 @@ export function parseOptions(argv: string[]): Options {
       'agentsview': { type: 'string' },
       'no-agentsview': { type: 'boolean' },
       'no-open': { type: 'boolean' },
+      'read-only': { type: 'boolean' },
     },
     allowPositionals: false,
   })
@@ -60,6 +64,7 @@ export function parseOptions(argv: string[]): Options {
     agentsview,
     config: values.config,
     open: !values['no-open'],
+    readOnly: values['read-only'] === true,
   }
 }
 
@@ -311,7 +316,7 @@ async function main(): Promise<void> {
     options.agentsview !== undefined ? options.agentsview : config.agentsview
   const human = resolveHuman(config, options.repo)
 
-  const client = new BeadsClient(options.repo, undefined, { actor: human.id })
+  const client = new BeadsClient(options.repo, undefined, { actor: human.id, readOnly: options.readOnly })
   let name = basename(options.repo)
   try {
     const issues = await client.issues()
@@ -324,6 +329,10 @@ async function main(): Promise<void> {
   }
 
   const uiDist = resolve(dirname(fileURLToPath(import.meta.url)), '../ui/dist')
+  const folders = pictureFolders(config.pictures, options.repo)
+  const indexed = Date.now()
+  const pictures = new PictureIndex(folders.roots, folders.bases, thumbFolder())
+  if (Date.now() - indexed > 1500) console.error(`beadside: picture index took ${Date.now() - indexed} ms`)
   const board = createBoard({
     client,
     repo: { name, path: options.repo },
@@ -332,6 +341,7 @@ async function main(): Promise<void> {
     config,
     token: newToken(),
     uiDist,
+    pictures,
     live: { log: (message) => console.error(`beadside: ${message}`) },
   })
   const app = board.app
@@ -344,7 +354,11 @@ async function main(): Promise<void> {
 
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, (info) => {
     const url = `http://127.0.0.1:${info.port}/`
-    console.log(`beadside: ${name} (${options.repo}), writing as ${human.id}`)
+    console.log(
+      options.readOnly
+        ? `beadside: ${name} (${options.repo}), read-only: every write is refused`
+        : `beadside: ${name} (${options.repo}), writing as ${human.id}`,
+    )
     console.log(`open: ${url}`)
     if (agentsview) console.log(`agentsview: ${agentsview}`)
     console.log('press Ctrl-C or run `beadside stop` to stop')
