@@ -1,4 +1,5 @@
 // the shell: masthead with search, the current view, and the reader beside it
+import { Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBoard } from './api'
 import { LightboxProvider } from './components/lightbox'
@@ -102,10 +103,11 @@ export function App() {
   else if (route.view === 'try') view = <RunThrough model={model} onOpen={open} onHome={toHome} />
   else view = <Front model={model} selected={selected} onOpen={open} onHome={toHome} />
 
-  const tab = (name: 'front' | 'pictures' | 'thoughts', label: React.ReactNode) => (
+  const tab = (name: 'front' | 'pictures' | 'thoughts', label: React.ReactNode, className = '') => (
     <button
       type="button"
-      className={`press ${!searching && route.view === name ? 'on' : ''}`}
+      className={`press ${className}`}
+      aria-current={!searching && route.view === name ? 'page' : undefined}
       onClick={() => {
         setDraft('')
         go({ view: name, arg: null, q: '' })
@@ -120,11 +122,29 @@ export function App() {
       <div className={`app ${selected ? 'has-reader' : ''}`}>
         <div className="main">
           <nav className="masthead">
-            <button type="button" className="wordmark" onClick={toFront}>
-              beadside
-            </button>
+            <div className="tabs">
+              {tab('front', 'beadside', 'home-tab')}
+              {tab('pictures', 'Pictures')}
+              {tab('thoughts', `${model.thoughts.length} Thoughts`)}
+              {model.tries.length > 0 && (
+                <button
+                  type="button"
+                  className="press try-mark"
+                  aria-current={!searching && route.view === 'try' ? 'page' : undefined}
+                  onClick={() => {
+                    setDraft('')
+                    go({ view: 'try', arg: null, q: '' })
+                  }}
+                  title="Shipped work only you can check on the real thing. Go through them in one sitting."
+                >
+                  <span className="try-diamond" aria-hidden="true" />
+                  {`${model.tries.length} ready to try`}
+                </button>
+              )}
+            </div>
             <label className="search">
               <span className="visually-hidden">Search every bead</span>
+              <Search className="search-icon" size={17} strokeWidth={2.25} aria-hidden="true" />
               <input
                 ref={searchBox}
                 type="search"
@@ -136,25 +156,6 @@ export function App() {
               />
               <kbd>/</kbd>
             </label>
-            <div className="tabs">
-              {tab('front', 'Front page')}
-              {tab('pictures', 'Pictures')}
-              {tab('thoughts', <>Thoughts <span className="tab-count">{model.thoughts.length}</span></>)}
-            </div>
-            {model.tries.length > 0 && (
-              <button
-                type="button"
-                className={`press try-mark ${!searching && route.view === 'try' ? 'on' : ''}`}
-                onClick={() => {
-                  setDraft('')
-                  go({ view: 'try', arg: null, q: '' })
-                }}
-                title="Shipped work only you can check on the real thing. Go through them in one sitting."
-              >
-                <span className="try-diamond" aria-hidden="true" />
-                {model.tries.length} ready to try
-              </button>
-            )}
             <span className="freshness" title="the board re-reads the backlog every 30 seconds">
               Read {new Date(dataUpdatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
               <span className="proto-flag">prototype round 2, read-only</span>

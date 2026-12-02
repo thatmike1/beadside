@@ -28,6 +28,8 @@
   --body: 'Figtree Variable', Ubuntu, system-ui, sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --reader-w: min(780px, 94vw);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --mast-h: 63px; /* 12 + 38 + 12 + the 1px rule, so controls sit on whole pixels */
   font-family: var(--body);
   font-weight: 435;
   font-size: 15.25px;
@@ -129,7 +131,7 @@ mark {
 
 .main {
   min-height: 100vh;
-  padding: 0 clamp(18px, 2.2vw, 56px) 80px;
+  padding: 0 round(clamp(18px, 2.2vw, 56px), 1px) 80px;
   transition: padding-right 180ms ease;
 }
 @media (min-width: 2000px) {
@@ -152,62 +154,53 @@ mark {
   background: var(--paper);
   border-bottom: 1px solid var(--rule-soft);
 }
-.wordmark {
-  font-weight: 750;
-  font-size: 19px;
-  letter-spacing: -0.03em;
-}
 .search {
   position: relative;
   flex: 1 1 auto;
   max-width: 880px;
 }
+/* the search box is the same height, border and corner as the controls beside it, without the
+   shadow: nothing presses it */
+.search-icon {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--ink-2);
+  pointer-events: none;
+}
 .search input {
   width: 100%;
+  height: var(--control-h, 38px);
   font: inherit;
-  font-size: 16px;
-  padding: 10px 44px 10px 16px;
-  border-radius: 10px;
-  border: 1.5px solid transparent;
+  font-size: 15px;
+  padding: 0 44px 0 38px;
+  border-radius: 7px;
+  border: 2px solid var(--ink);
   background: #fff;
   color: var(--ink);
-  box-shadow: 0 0 0 1px var(--rule);
+}
+.search input::placeholder {
+  color: var(--ink-3);
 }
 .search input:focus {
   outline: none;
-  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--reply-fill);
 }
 .search kbd {
   position: absolute;
-  right: 12px;
+  right: 9px;
   top: 50%;
-  transform: translateY(-50%);
+  translate: 0 -50%;
   font-family: var(--mono);
   font-size: 12px;
-  color: var(--ink-3);
-  border: 1px solid var(--rule);
+  line-height: 18px;
+  color: var(--ink-2);
+  border: 1.5px solid var(--ink-3);
+  border-bottom-width: 2.5px;
   border-radius: 4px;
   padding: 0 6px;
-}
-.tabs {
-  display: flex;
-  gap: 4px;
-}
-.tabs button {
-  padding: 7px 12px;
-  border-radius: 8px;
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-.tabs button:hover {
-  background: var(--hover);
-}
-.tabs button.on {
-  background: var(--ink);
-  color: #fff;
-}
-.tab-count {
-  opacity: 0.7;
+  background: var(--paper-2);
 }
 .freshness {
   margin-left: auto;
@@ -446,12 +439,15 @@ mark {
 .quiet-lane .lane-count {
   font-size: 34px;
 }
-.lane-rows .row + .row {
+.lane-row + .lane-row .row {
   border-top: 1px solid var(--rule-soft);
   border-radius: 0;
 }
 .lane-rows .row.selected {
   border-radius: 8px;
+}
+.lane-row[data-cut] {
+  visibility: hidden;
 }
 .lane-more {
   margin: 6px 14px 6px;
@@ -575,12 +571,6 @@ mark {
 }
 .segmented button {
   padding: 6px 12px;
-  border-radius: 8px;
-  color: var(--ink-2);
-}
-.segmented button.on {
-  background: var(--ink);
-  color: #fff;
 }
 .picture-wall {
   display: grid;
@@ -606,13 +596,7 @@ mark {
   display: block;
 }
 .picture-card figcaption {
-  display: flex;
-  flex-direction: column;
   padding: 8px 2px 0;
-  font-size: 13px;
-  color: var(--ink-3);
-}
-.picture-card figcaption strong {
   color: var(--ink);
   font-weight: 620;
   font-size: 14.5px;
@@ -871,9 +855,6 @@ mark {
   display: inline-flex;
   flex-direction: column;
   padding: 7px 14px;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 0 0 1px var(--rule);
   font-weight: 600;
 }
 .chip small {
@@ -881,21 +862,22 @@ mark {
   font-size: 12px;
   color: var(--ink-3);
 }
-.chip:hover {
-  box-shadow: 0 0 0 1.5px var(--ink);
+.chip.good,
+.verdict.good {
+  --face: var(--try);
+  --face-hover: #246a3b;
+  --fg: #fff;
 }
-.chip.lean {
-  box-shadow: 0 0 0 2px var(--decide);
+.chip.bad,
+.verdict.bad {
+  --face: var(--decide);
+  --face-hover: #a81f4f;
+  --fg: #fff;
 }
-.chip.good {
-  background: var(--try);
-  color: #fff;
-  box-shadow: none;
-}
-.chip.bad {
-  background: var(--decide);
-  color: #fff;
-  box-shadow: none;
+.chip.good small,
+.chip.bad small {
+  color: inherit;
+  opacity: 0.8;
 }
 .steps {
   margin: 4px 0 8px;
@@ -976,83 +958,6 @@ code,
 }
 .write-notice.ok {
   color: var(--try);
-}
-
-.fold-head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  width: 100%;
-}
-.fold-head h2 {
-  margin: 0;
-}
-.fold-hint {
-  font-size: 13px;
-  color: var(--ink-3);
-}
-.fold-head:hover .fold-hint {
-  color: var(--ink);
-}
-.fold-body {
-  margin-top: 8px;
-  position: relative;
-}
-.fold-body.clamped {
-  max-height: 420px;
-  overflow: hidden;
-}
-.fold-body.clamped::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 110px;
-  background: linear-gradient(transparent, var(--paper-2));
-}
-.unclamp {
-  position: absolute;
-  bottom: 6px;
-  left: 0;
-  z-index: 1;
-  font-weight: 600;
-}
-
-.history h2 {
-  margin-bottom: 0;
-}
-.history .takeaway {
-  margin-bottom: 8px;
-}
-.earlier {
-  border-top: 1px solid var(--rule-soft);
-}
-.earlier-head {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  padding: 10px 0;
-}
-.earlier-head:not(:disabled):hover .earlier-headline {
-  text-decoration: underline;
-  text-decoration-color: var(--rule);
-  text-underline-offset: 3px;
-}
-.earlier-who {
-  font-size: 12.75px;
-  color: var(--ink-3);
-}
-.who-mike .earlier-who {
-  color: var(--reply);
-  font-weight: 600;
-}
-.earlier-headline {
-  font-size: 15px;
-}
-.earlier-rest {
-  padding-bottom: 12px;
 }
 
 .picture-hero button {
@@ -1314,7 +1219,17 @@ code,
 
 /* ================= round 2 ================= */
 
-/* ---------- pressables: a hard shadow with a job. press and the control sinks into it ---------- */
+/* ---------- pressables: a hard shadow with a job. a press moves the control into it ----------
+   three states, never mixed up: resting (raised on its shadow), pressed now (sitting in the
+   shadow, only while the pointer is down) and current or on (a filled face, still raised, on a
+   pale shadow, so it keeps the same footprint as its neighbours). hover only tints the face, so
+   nothing moves until you press: the old hover lift fought the sunk "on" state, which is why a
+   hovered current tab popped back up and fast clicks looked like a replay.
+   the shadow is its own layer (::before) and the face with its edge is another (::after). a
+   press moves the button by the shadow's offset and the shadow back by the same amount, both
+   transforms on one curve, so the shadow never moves on screen and nothing repaints. a painted
+   box-shadow shrinking while a composited transform moves snaps to whole pixels on a different
+   frame, which is the wobble you could see at the shadow's edge */
 
 .press,
 .chip,
@@ -1324,152 +1239,147 @@ code,
 .segmented button {
   --sh: 3px;
   --sh-ink: var(--ink);
-  border: 1.5px solid var(--ink);
+  --edge: var(--ink);
+  --face: #fff;
+  --face-hover: #f1f1ec;
+  --fg: var(--ink);
+  --press: 140ms;
+  position: relative;
+  isolation: isolate;
+  border: 2px solid transparent;
   border-radius: 7px;
-  background: #fff;
-  color: var(--ink);
-  box-shadow: var(--sh) var(--sh) 0 var(--sh-ink);
+  background: none;
+  color: var(--fg);
   transition:
-    transform 90ms ease-out,
-    box-shadow 90ms ease-out,
-    background-color 90ms ease-out;
+    transform var(--press) var(--ease-out),
+    color 140ms ease;
 }
-.press:hover:not(:disabled),
-.chip:hover:not(:disabled),
-.primary:hover:not(:disabled),
-.quiet-button:hover,
-.reader-tools .close:hover,
-.segmented button:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: calc(var(--sh) + 1px) calc(var(--sh) + 1px) 0 var(--sh-ink);
+:is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button)::before,
+:is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button)::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  pointer-events: none;
 }
-/* pressed, and a toggle that is on: the control sits where its shadow was */
-.press:active:not(:disabled),
-.chip:active:not(:disabled),
-.primary:active:not(:disabled),
-.quiet-button:active,
-.reader-tools .close:active,
-.segmented button:active,
-.press.on,
-.press[aria-selected='true'],
-.segmented button.on {
+/* the shadow */
+:is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button)::before {
+  z-index: -2;
+  background: var(--sh-ink);
   transform: translate(var(--sh), var(--sh));
-  box-shadow: 0 0 0 var(--sh-ink);
-  transition-duration: 40ms;
+  transition: transform var(--press) var(--ease-out);
 }
+/* the face and its edge */
+:is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button)::after {
+  z-index: -1;
+  border: 2px solid var(--edge);
+  background: var(--face);
+  transition: background-color 140ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button):hover:not(:disabled)::after {
+    background: var(--face-hover);
+  }
+}
+/* pressed now: the button goes into the shadow, the shadow stays put. fast in, eased out */
+:is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button):active:not(:disabled) {
+  --press: 50ms;
+  transform: translate(var(--sh), var(--sh));
+}
+:is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button):active:not(:disabled)::before {
+  transform: none;
+}
+/* current page or the side that is on: filled, raised, same size as the rest */
 .press.on,
 .press[aria-selected='true'],
+.press[aria-current='page'],
 .segmented button.on {
-  background: var(--ink);
-  color: #fff;
+  --face: var(--ink);
+  --face-hover: var(--ink);
+  --fg: #fff;
+  --sh-ink: #a9abb0;
 }
 .press:disabled,
 .primary:disabled {
   opacity: 0.4;
-  box-shadow: none;
+}
+:is(.press, .primary):disabled::before {
+  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .press,
-  .chip,
-  .primary,
-  .quiet-button,
-  .reader-tools .close,
-  .segmented button {
+  /* no travel: the shadow just goes while pressed, so a press still shows */
+  :is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button),
+  :is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button)::before {
     transition: none;
   }
-  .press:hover:not(:disabled),
-  .chip:hover:not(:disabled),
-  .primary:hover:not(:disabled),
-  .quiet-button:hover,
-  .reader-tools .close:hover,
-  .segmented button:hover {
+  :is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button):active:not(:disabled) {
     transform: none;
-    box-shadow: var(--sh) var(--sh) 0 var(--sh-ink);
   }
-  /* no travel: the shadow just goes, so a press still shows */
-  .press:active:not(:disabled),
-  .chip:active:not(:disabled),
-  .primary:active:not(:disabled),
-  .quiet-button:active,
-  .reader-tools .close:active,
-  .segmented button:active,
-  .press.on,
-  .press[aria-selected='true'],
-  .segmented button.on {
-    transform: none;
-    box-shadow: none;
+  :is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button):active:not(:disabled)::before {
+    opacity: 0;
   }
 }
 
-.tabs {
-  gap: 10px;
-}
-.tabs button {
-  --sh: 2px;
-  padding: 5px 12px;
-  border-radius: 7px;
-  color: var(--ink);
-}
-.tabs button:hover {
-  background: #fff;
-}
-.tabs button.on:hover {
-  background: var(--ink);
-}
 .primary {
-  background: var(--ink);
-  color: #fff;
+  --face: var(--ink);
+  --face-hover: #383b40;
+  --fg: #fff;
   --sh-ink: #9a9ca0;
 }
-.reader-tools .close {
-  --sh: 2px;
-  background: #fff;
-  color: var(--ink);
-}
-.quiet-button {
-  --sh: 2px;
-  color: var(--ink);
-}
-.chip {
-  border-radius: 7px;
-}
-.chip:hover {
-  box-shadow: calc(var(--sh) + 1px) calc(var(--sh) + 1px) 0 var(--sh-ink);
-}
-.chip.lean {
-  border-color: var(--decide);
-  --sh-ink: var(--decide);
-  box-shadow: var(--sh) var(--sh) 0 var(--decide);
-}
-.chip.good,
-.chip.bad {
-  border-color: var(--ink);
-  box-shadow: var(--sh) var(--sh) 0 var(--ink);
-}
+.reader-tools .close,
+.quiet-button,
 .segmented button {
   --sh: 2px;
+}
+.chip.lean {
+  --edge: var(--decide);
+  --sh-ink: var(--decide);
 }
 .segmented {
   gap: 10px;
 }
 
-/* the quiet, always-there mark for ready to try */
+/* ---------- the masthead: one row of controls, one height ---------- */
+
+.masthead {
+  --control-h: 38px;
+  gap: 16px;
+  min-height: var(--mast-h);
+  padding: 12px 0;
+}
+.tabs {
+  display: flex;
+  gap: 10px;
+}
+.tabs button,
 .try-mark {
-  --sh: 2px;
-  --sh-ink: var(--try);
+  --sh: 3px;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 11px;
-  border-color: var(--try);
-  color: var(--try);
-  font-size: 13.5px;
-  font-weight: 650;
+  gap: 7px;
+  height: var(--control-h);
+  padding: 0 14px;
+  font-size: 15px;
+  font-weight: 620;
   white-space: nowrap;
 }
-.try-mark.on {
-  background: var(--try);
-  color: #fff;
+.tabs button.home-tab {
+  font-weight: 720;
+  letter-spacing: -0.03em;
+  font-size: 16px;
+}
+/* ready to try keeps its green, the same shape as the tabs */
+.try-mark {
+  --fg: var(--try);
+  --sh-ink: var(--try);
+  --edge: var(--try);
+  --face-hover: var(--try-fill);
+}
+.try-mark[aria-current='page'] {
+  --face: var(--try);
+  --face-hover: var(--try);
+  --fg: #fff;
+  --sh-ink: #9fcaad;
 }
 .try-diamond {
   width: 8px;
@@ -1481,11 +1391,6 @@ code,
 
 /* ---------- type ---------- */
 
-.wordmark {
-  font-family: var(--display);
-  font-weight: 700;
-  font-size: 21px;
-}
 .statement h1 {
   font-weight: 650;
   font-size: clamp(32px, 2.5vw, 50px);
@@ -1544,16 +1449,12 @@ code,
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
-@container (min-width: 1880px) {
-  .front-grid {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  }
-}
+/* the three lanes in a row share one height; show all sits at the foot of each */
 .wall {
   display: grid;
   gap: 12px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
+  align-items: stretch;
 }
 @container (max-width: 980px) {
   .wall {
@@ -1562,6 +1463,66 @@ code,
 }
 .lane {
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lane-rows {
+  flex: 1 1 auto;
+}
+.lane-more {
+  align-self: flex-start;
+}
+
+/* wide: lanes and the side column side by side, the page fits the screen. the side column
+   scrolls inside itself, each lane fills the same height with whole rows */
+.main:has(.front.fit) {
+  padding-bottom: 0;
+}
+.front.fit {
+  display: flex;
+  flex-direction: column;
+  /* the view's own top padding is 26px */
+  height: calc(100dvh - var(--mast-h) - 26px);
+  min-height: 720px;
+  padding-bottom: 24px;
+}
+.front.fit .front-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+}
+.front.fit .wall {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.front.fit .lane {
+  overflow: hidden;
+}
+.front.fit .lane-rows {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.front.fit .lane.all .lane-rows {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.front.fit .side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.front.fit .side-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  /* a soft fade at the foot says the column goes on */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  padding-bottom: 28px;
 }
 
 .side-head {
@@ -2232,16 +2193,10 @@ button.sb[aria-current='true'] {
   font-weight: 700;
   font-size: 15.5px;
 }
-.verdict.good {
-  background: var(--try);
-  color: #fff;
-}
-.verdict.bad {
-  background: var(--decide);
-  color: #fff;
-}
 .verdict.skip {
-  background: transparent;
+  /* the panel's own colour: a see-through face would show the shadow layer under it */
+  --face: var(--try-fill);
+  --face-hover: #f0f7f2;
 }
 .verdict.given {
   outline: 2.5px solid var(--ink);
@@ -2316,18 +2271,225 @@ button.sb[aria-current='true'] {
   font-weight: 560;
   letter-spacing: -0.01em;
 }
+/* where and when sit on one line above the picture, so every card's picture starts at the
+   same height whatever the titles do */
 .picture-where {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 2px 10px;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 7px;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-3);
+  white-space: nowrap;
 }
 .picture-home {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   font-weight: 620;
+}
+.picture-home-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.picture-when {
+  flex: none;
 }
 .run-body:not(.has-pictures) .run-check {
   max-width: 1100px;
+}
+
+/* ---------- the reader: one order of importance, and things that open say so ---------- */
+
+/* every block after the latest word starts on a rule, under a heading of one size */
+.reader-main > :is(section, .pics-inline):not(.now) {
+  border-top: 1px solid var(--rule);
+  padding-top: 20px;
+}
+.reader h2 {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin: 0 0 8px;
+}
+.reader-main {
+  gap: 22px;
+}
+.what .md,
+.what > .clamp {
+  font-size: 15.5px;
+  line-height: 1.6;
+  max-width: 42em;
+}
+
+/* the open-close mark: a chevron in a ring, turned when open */
+.chev {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+  transition: transform 220ms var(--ease-out), background-color 140ms ease, color 140ms ease;
+}
+.chev.open {
+  transform: rotate(180deg);
+}
+.expander {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+  padding: 3px 12px 3px 3px;
+  border-radius: 999px;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  transition: background-color 140ms ease;
+}
+.expander-size {
+  font-family: var(--body);
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+@media (hover: hover) and (pointer: fine) {
+  .expander:hover,
+  .earlier.opens .earlier-head:hover {
+    background: var(--empty-fill);
+  }
+  .expander:hover .chev,
+  .earlier.opens .earlier-head:hover .chev,
+  .fold-head:hover .chev {
+    background: var(--ink);
+    color: #fff;
+  }
+}
+
+/* grows open: the row goes from 0fr to 1fr, the text fades in a beat behind */
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 260ms var(--ease-out);
+}
+.reveal.open {
+  grid-template-rows: 1fr;
+}
+.reveal-inner {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.reveal.open .reveal-inner {
+  opacity: 1;
+  transition: opacity 220ms ease 40ms;
+}
+
+/* a long description shows its start with a fade, then grows to full height */
+.clamp-body {
+  position: relative;
+  overflow: hidden;
+  transition: max-height 260ms var(--ease-out);
+}
+.clamp.long:not(.open) .clamp-body {
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+
+/* the latest word leads */
+.now .expander {
+  margin-top: 2px;
+}
+.now-rest {
+  margin: 0 0 6px;
+  padding-top: 2px;
+}
+
+/* earlier updates: each row a head you can open when it has more */
+.earlier {
+  border-top: 1px solid var(--rule-soft);
+}
+.earlier-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 8px;
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  border-radius: 8px;
+  transition: background-color 140ms ease;
+}
+.earlier-head:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.earlier-head .chev {
+  margin-top: 6px;
+}
+.earlier-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.earlier-who {
+  font-size: 12.75px;
+  color: var(--ink-3);
+}
+.who-mike .earlier-who {
+  color: var(--reply);
+  font-weight: 600;
+}
+.earlier-size {
+  margin-left: 8px;
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.earlier-size::before {
+  content: '· ';
+}
+.earlier-headline {
+  font-size: 15px;
+}
+.earlier.opens .earlier-headline {
+  font-weight: 560;
+}
+.earlier-rest {
+  padding: 2px 0 14px;
+}
+
+.fold-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.fold-head h2 {
+  margin: 0;
+}
+.fold-body {
+  padding-top: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* no growing or turning; the text still fades so the change reads */
+  .reveal,
+  .clamp-body {
+    transition: none;
+  }
+  .chev {
+    transition: background-color 140ms ease, color 140ms ease;
+  }
 }
