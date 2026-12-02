@@ -79,7 +79,7 @@ const RULES: [RegExp, LucideIcon][] = [
   [/income|money|\bbet\b/, Coins],
   [/workflow|tool/, Wrench],
   [/repo|housekeeping/, FolderGit2],
-  [/render|chapel/, Church],
+  [/render|church|cathedral/, Church],
   [/reader|reading|book/, BookOpen],
   [/\bfork\b/, GitFork],
   [/factory/, Factory],

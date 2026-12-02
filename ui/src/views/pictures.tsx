@@ -4,6 +4,7 @@ import { pictureUrl } from '../api'
 import type { BeadSummary } from '../board-types'
 import { useLightbox } from '../components/lightbox'
 import { ago, plural } from '../format'
+import { HomeIcon } from '../home-mark'
 import type { Model } from '../model'
 
 export function PicturesView({ model }: { model: Model }) {
@@ -49,8 +50,13 @@ function PictureGroup({ bead, model, onShow }: { bead: BeadSummary; model: Model
       </button>
       <figcaption>
         <strong>{bead.title}</strong>
-        <span>
-          {home ? `${home.title}, ` : ''}
+        <span className="picture-where">
+          {home && (
+            <span className="picture-home" style={{ color: home.mark.color }}>
+              <HomeIcon mark={home.mark} size="small" />
+              {home.title}
+            </span>
+          )}
           {ago(first.at)}
           {bead.status === 'closed' ? ', done' : ''}
         </span>

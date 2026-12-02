@@ -9,7 +9,7 @@ export type Who = 'mike' | 'agent' | 'other'
 
 /**
  * who wrote a bead down. `you`: typed by Mike himself. `via`: Mike's own capture, written up by
- * the assistant he dictated it to (ChatGPT through the everything app). `agent`: an agent filed it
+ * the assistant he dictated it to (a phone capture through ChatGPT). `agent`: an agent filed it
  * from a conversation or its own work. `unsure`: the shared git name, with a written description
  */
 export interface FiledBy {

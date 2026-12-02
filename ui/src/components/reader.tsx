@@ -5,6 +5,7 @@ import { pictureUrl, useDetail, write, type WriteResult } from '../api'
 import type { BeadDetail, CommentView, LinkView } from '../board-types'
 import { ago, fullDate, plural } from '../format'
 import { WAIT_COPY, type Model } from '../model'
+import { HomeIcon } from '../home-mark'
 import { useLightbox } from './lightbox'
 import { MarkdownText } from './markdown'
 
@@ -55,7 +56,8 @@ function ReaderTop({ id, model, onClose, onHome }: { id: string; model: Model; o
           </span>
         )}
         {home && home.id !== id && (
-          <button type="button" className="link" onClick={() => onHome(home.id)}>
+          <button type="button" className="crumb-home" style={{ color: home.mark.color }} onClick={() => onHome(home.id)}>
+            <HomeIcon mark={home.mark} size="small" />
             {home.title}
           </button>
         )}

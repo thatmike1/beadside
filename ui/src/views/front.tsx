@@ -26,7 +26,9 @@ export function Front(props: Nav) {
   )
   const { reply, talk } = model.wall
   const [side, setSide] = useState<Side>(() => (localStorage.getItem(SIDE_KEY) === 'moved' ? 'moved' : 'strands'))
-  useEffect(() => localStorage.setItem(SIDE_KEY, side), [side])
+  useEffect(() => {
+    localStorage.setItem(SIDE_KEY, side)
+  }, [side])
 
   return (
     <div className="front">

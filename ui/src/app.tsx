@@ -25,10 +25,14 @@ export function App() {
   }, [data?.lanes])
 
   // a new view starts at its top
-  useEffect(() => window.scrollTo({ top: 0 }), [route.view, route.arg])
+  useEffect(() => {
+    window.scrollTo({ top: 0 })
+  }, [route.view, route.arg])
 
   // the box leads, the hash follows a beat behind, so typing never waits on history
-  useEffect(() => setDraft(route.q), [route.q])
+  useEffect(() => {
+    setDraft(route.q)
+  }, [route.q])
   useEffect(() => {
     if (draft === route.q) return
     const timer = setTimeout(() => go({ q: draft }, { replace: route.q !== '' && draft !== '' }), 140)

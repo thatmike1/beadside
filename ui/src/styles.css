@@ -2291,3 +2291,43 @@ button.sb[aria-current='true'] {
     max-height: none;
   }
 }
+.thought-column .section-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+/* the latest word is a passage, not a card */
+.now {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 2px 0 2px 20px;
+  border-left: 3px solid var(--ink);
+}
+.reader .crumbs {
+  align-items: center;
+}
+/* parkinsans reads well at control and heading sizes; it runs wide and heavy in two-line state
+   text, so body stays figtree */
+.press,
+.chip,
+.primary,
+.quiet-button,
+.reader-tools .close,
+.segmented button {
+  font-family: var(--display);
+  font-weight: 560;
+  letter-spacing: -0.01em;
+}
+.picture-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+.picture-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 620;
+}
