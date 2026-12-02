@@ -2,7 +2,8 @@
 // to the next, so a whole pile goes in one sitting. verdicts go to the server like everywhere
 // else (and come back "not saved" in the prototype); the run remembers them for this sitting
 import { useEffect, useState } from 'react'
-import { pictureUrl, useDetail, write, type WriteResult } from '../api'
+import { pictureUrl, useDetail } from '../api'
+import { writes, type WriteResult } from '../writes'
 import type { BeadSummary } from '../board-types'
 import { useLightbox } from '../components/lightbox'
 import { ago, plural } from '../format'
@@ -40,7 +41,7 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
     if (!current) return
     setGiven((g) => ({ ...g, [current.id]: verdict }))
     if (verdict !== 'skip') {
-      const result = await write(`/api/beads/${encodeURIComponent(current.id)}/verdict`, { verdict })
+      const result = await writes.verdict(current, verdict)
       setNotice({ title: current.title, verdict: VERDICTS.find((v) => v.value === verdict)!.label, result })
     } else setNotice(null)
     setTimeout(next, verdict === 'skip' ? 0 : 650)

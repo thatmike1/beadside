@@ -3,7 +3,7 @@
 // conversation or its own work. each side keeps its own icon so the two never blend
 import { Bot, PenLine } from 'lucide-react'
 import { useState } from 'react'
-import { write, type WriteResult } from '../api'
+import { writes, type WriteResult } from '../writes'
 import type { BeadSummary } from '../board-types'
 import { Entry } from '../components/entry'
 import { ago, plural } from '../format'
@@ -26,7 +26,7 @@ export function ThoughtsView({ model, selected, onOpen }: { model: Model; select
   const [result, setResult] = useState<WriteResult | null>(null)
   const capture = async () => {
     if (!text.trim()) return
-    setResult(await write('/api/capture', { title: text }))
+    setResult(await writes.capture(text))
   }
   const yours = model.thoughts.filter((b) => b.filedBy.kind === 'you' || b.filedBy.kind === 'via')
   const agents = model.thoughts.filter((b) => b.filedBy.kind === 'agent' || b.filedBy.kind === 'unsure')

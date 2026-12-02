@@ -221,7 +221,12 @@ export interface BeadDetail {
 
 export interface SearchHitView {
   id: string
+  title: string
+  status: Status
+  /** where the best match sits */
   field: 'id' | 'title' | 'description' | 'notes' | 'comment'
+  /** every field that matched */
+  fields: ('id' | 'title' | 'description' | 'notes' | 'comment')[]
   excerpt: string
   comment: { name: string; at: string } | null
   score: number

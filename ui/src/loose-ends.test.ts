@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest'
+import type { BeadSummary } from './board-types'
+import { dailyPicks, dueState, isStale, looseEnds, localDay } from './loose-ends'
+
+const now = new Date(2026, 11, 3, 9, 0) // 3 Dec 2026, 09:00 local
+
+const bead = (id: string, extra: Partial<BeadSummary> = {}): BeadSummary => ({
+  id,
+  short: id,
+  title: `bead ${id}`,
+  status: 'open',
+  priority: 2,
+  type: 'task',
+  labels: [],
+  due: null,
+  defer: null,
+  kept: null,
+  lane: null,
+  parent: null,
+  created: '2026-10-01T00:00:00Z',
+  updated: '2026-12-01T00:00:00Z',
+  closed: null,
+  latest: null,
+  lead: '',
+  wait: null,
+  waitAt: null,
+  reply: null,
+  replySeen: false,
+  question: null,
+  thought: false,
+  readyToTry: false,
+  filedBy: { kind: 'you', name: '' },
+  unreadNote: false,
+  pictures: [],
+  pictureTotal: 0,
+  children: 0,
+  openChildren: 0,
+  comments: 0,
+  ...extra,
+})
+
+const iso = (y: number, m: number, d: number, h = 12) => new Date(y, m, d, h).toISOString()
+
+describe('due', () => {
+  it('is overdue once passed, soon within the week, nothing after or when closed', () => {
+    expect(dueState(bead('a', { due: iso(2026, 11, 2) }), now)).toBe('overdue')
+    expect(dueState(bead('b', { due: iso(2026, 11, 9) }), now)).toBe('soon')
+    expect(dueState(bead('c', { due: iso(2026, 11, 10) }), now)).toBeNull()
+    expect(dueState(bead('d', { due: iso(2026, 11, 2), status: 'closed' }), now)).toBeNull()
+    expect(dueState(bead('e'), now)).toBeNull()
+  })
+})
+
+describe('stale', () => {
+  it('counts open work untouched 30 days, never thoughts, checks or snoozed beads', () => {
+    const old = '2026-10-20T00:00:00Z'
+    expect(isStale(bead('a', { updated: old }), now)).toBe(true)
+    expect(isStale(bead('b', { updated: old, status: 'in_progress' }), now)).toBe(true)
+    expect(isStale(bead('c', { updated: '2026-11-10T00:00:00Z' }), now)).toBe(false)
+    expect(isStale(bead('d', { updated: old, thought: true }), now)).toBe(false)
+    expect(isStale(bead('e', { updated: old, readyToTry: true }), now)).toBe(false)
+    expect(isStale(bead('f', { updated: old, status: 'deferred' }), now)).toBe(false)
+    expect(isStale(bead('g', { updated: old, status: 'pinned' }), now)).toBe(false)
+  })
+
+  it('draws the same three for a day, and keeps a stored pick', () => {
+    const stale = ['s1', 's2', 's3', 's4', 's5'].map((id) => bead(id))
+    const first = dailyPicks(stale, '2026-12-03', null)
+    expect(first.ids).toHaveLength(3)
+    expect(dailyPicks([...stale].reverse(), '2026-12-03', null)).toEqual(first)
+    expect(dailyPicks(stale, '2026-12-03', { day: '2026-12-03', ids: ['s5'] }).ids).toEqual(['s5'])
+    expect(dailyPicks(stale, '2026-12-04', { day: '2026-12-03', ids: ['s5'] }).day).toBe('2026-12-04')
+  })
+})
+
+describe('looseEnds', () => {
+  it('lists due beads by date without checks, and the picks that are still stale', () => {
+    const beads = [
+      bead('later', { due: iso(2026, 11, 8) }),
+      bead('late', { due: iso(2026, 11, 1) }),
+      bead('check', { due: iso(2026, 11, 1), readyToTry: true }),
+      bead('old', { updated: '2026-10-01T00:00:00Z' }),
+      bead('kept', { updated: '2026-12-02T00:00:00Z' }),
+    ]
+    const ends = looseEnds(beads, now, ['old', 'kept'])
+    expect(ends.due.map((b) => [b.id, b.dueState])).toEqual([
+      ['late', 'overdue'],
+      ['later', 'soon'],
+    ])
+    expect(ends.stale.map((b) => b.id)).toEqual(['old'])
+    expect(ends.staleTotal).toBe(1)
+  })
+
+  it('names the local day', () => {
+    expect(localDay(now)).toBe('2026-12-03')
+  })
+})

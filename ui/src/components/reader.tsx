@@ -3,7 +3,8 @@
 // much more there is, and grows open instead of jumping
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { pictureUrl, useDetail, write, type WriteResult } from '../api'
+import { pictureUrl, useDetail } from '../api'
+import { writes, type Verdict, type WriteResult } from '../writes'
 import type { BeadDetail, CommentView, LinkView } from '../board-types'
 import { ago, fullDate, plural } from '../format'
 import { WAIT_COPY, type Model } from '../model'
@@ -393,12 +394,11 @@ function NoteBox({ detail }: { detail: BeadDetail }) {
   const [text, setText] = useState('')
   const [result, setResult] = useState<WriteResult | null>(null)
   const [sending, setSending] = useState(false)
-  const id = detail.summary.id
   const clears = detail.summary.labels.includes('needs-mike')
   const send = async () => {
     if (!text.trim()) return
     setSending(true)
-    setResult(await write(`/api/beads/${encodeURIComponent(id)}/note`, { text }))
+    setResult(await writes.note(detail.summary, text))
     setSending(false)
   }
   return (
@@ -442,7 +442,7 @@ function AskBlock({ detail }: { detail: BeadDetail }) {
             type="button"
             className={`chip ${ask.lean === option.k ? 'lean' : ''}`}
             onClick={async () =>
-              setResult(await write(`/api/beads/${encodeURIComponent(detail.summary.id)}/note`, { text: `Answer: ${option.k}` }))
+              setResult(await writes.answer(detail.summary, option.k))
             }
           >
             {option.k}
@@ -460,7 +460,7 @@ function TryBlock({ detail }: { detail: BeadDetail }) {
   const kit = detail.tryKit!
   const [result, setResult] = useState<WriteResult | null>(null)
   const verdict = async (value: string) =>
-    setResult(await write(`/api/beads/${encodeURIComponent(detail.summary.id)}/verdict`, { verdict: value }))
+    setResult(await writes.verdict(detail.summary, value as Verdict))
   return (
     <section className="try">
       <h2>{kit.title}</h2>
@@ -510,13 +510,12 @@ function TryBlock({ detail }: { detail: BeadDetail }) {
 function ReaderActions({ detail }: { detail: BeadDetail }) {
   const [result, setResult] = useState<WriteResult | null>(null)
   if (detail.summary.status === 'closed') return null
-  const id = encodeURIComponent(detail.summary.id)
   return (
     <section className="actions">
-      <button type="button" className="quiet-button" onClick={async () => setResult(await write(`/api/beads/${id}/snooze`, {}))}>
+      <button type="button" className="quiet-button" onClick={async () => setResult(await writes.snooze(detail.summary))}>
         Snooze four weeks
       </button>
-      <button type="button" className="quiet-button" onClick={async () => setResult(await write(`/api/beads/${id}/close`, {}))}>
+      <button type="button" className="quiet-button" onClick={async () => setResult(await writes.close(detail.summary))}>
         Close it
       </button>
       <WriteNotice result={result} />

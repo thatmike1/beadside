@@ -1,0 +1,92 @@
+// the toast store: one toast at a time, a line of text and, where the write has an inverse, an
+// undo that holds for 8 s. state only; whatever draws it subscribes with useToast()
+
+import { useSyncExternalStore } from 'react'
+
+export interface Toast {
+  /** grows with every toast, so a view can key its animation on it */
+  id: number
+  message: string
+  tone: 'plain' | 'error'
+  /** the inverse write behind the undo button, null when there is none */
+  undo: (() => Promise<void>) | null
+}
+
+/** how long a toast and its undo stay */
+export const TOAST_MS = 8000
+
+type Listener = () => void
+
+export interface ToastStore {
+  get(): Toast | null
+  subscribe(listener: Listener): () => void
+  /** a message, with the inverse action behind an undo when given */
+  show(message: string, undo?: () => Promise<void>): void
+  /** a failure; no undo */
+  fail(message: string): void
+  dismiss(): void
+  /** runs the current toast's undo, then says whether it worked */
+  runUndo(): Promise<void>
+}
+
+/** a store with its own timer; `schedule` is swappable so tests need no fake clock */
+export function createToastStore(
+  schedule: (run: () => void, ms: number) => () => void = (run, ms) => {
+    const timer = setTimeout(run, ms)
+    return () => clearTimeout(timer)
+  },
+): ToastStore {
+  let current: Toast | null = null
+  let seq = 0
+  let cancel: (() => void) | null = null
+  const listeners = new Set<Listener>()
+
+  const set = (next: Toast | null) => {
+    cancel?.()
+    cancel = null
+    current = next
+    if (next) {
+      cancel = schedule(() => {
+        if (current?.id === next.id) set(null)
+      }, TOAST_MS)
+    }
+    for (const listener of listeners) listener()
+  }
+
+  const store: ToastStore = {
+    get: () => current,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    show(message, undo) {
+      seq += 1
+      set({ id: seq, message, tone: 'plain', undo: undo ?? null })
+    },
+    fail(message) {
+      seq += 1
+      set({ id: seq, message, tone: 'error', undo: null })
+    },
+    dismiss: () => set(null),
+    async runUndo() {
+      const undo = current?.undo
+      if (!undo) return
+      set(null)
+      try {
+        await undo()
+        store.show('Undone')
+      } catch (error) {
+        store.fail(error instanceof Error ? `Undo failed: ${error.message}` : 'Undo failed')
+      }
+    },
+  }
+  return store
+}
+
+/** the board's toasts */
+export const toasts = createToastStore()
+
+/** the current toast, re-rendering when it changes */
+export function useToast(): Toast | null {
+  return useSyncExternalStore(toasts.subscribe, toasts.get, toasts.get)
+}
