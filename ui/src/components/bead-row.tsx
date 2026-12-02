@@ -52,7 +52,7 @@ export function BeadRow({
     >
       <span className="row-text">
         <span className="row-title">
-          {tape && <span className="tape">{tape}</span>}
+          {tape && <span className={`tape ${bead.wait ? `w-${bead.wait}` : ""}`}>{tape}</span>}
           {bead.title}
         </span>
         {body ?? (state && <span className="row-state">{state}</span>)}

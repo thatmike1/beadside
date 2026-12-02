@@ -5,7 +5,7 @@
 // of the allowed roots after symlinks are followed; the client only ever sees an opaque key.
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 
@@ -272,23 +272,36 @@ export class PictureIndex {
     const path = this.pathOf(key)
     if (!path) return null
     if (extname(path).toLowerCase() === '.gif') return path
-    mkdirSync(this.thumbDir, { recursive: true })
     const out = join(this.thumbDir, `${key}-${size}.webp`)
     try {
       if (statSync(out).mtimeMs >= statSync(path).mtimeMs) return out
     } catch {
       // not made yet
     }
+    // one job per thumbnail: a second request waits for the first instead of reading a half-written file
+    const running = this.making.get(out)
+    if (running) return running
+    const job = this.make(path, out, size).finally(() => this.making.delete(out))
+    this.making.set(out, job)
+    return job
+  }
+
+  private readonly making = new Map<string, Promise<string>>()
+
+  private async make(path: string, out: string, size: number): Promise<string> {
+    mkdirSync(this.thumbDir, { recursive: true })
+    const temp = `${out}.${process.pid}.tmp.webp`
     await this.slot()
     try {
       await new Promise<void>((resolve, reject) => {
         execFile(
           'magick',
-          [`${path}[0]`, '-auto-orient', '-thumbnail', `${size}x${size}>`, '-quality', '80', out],
+          [`${path}[0]`, '-auto-orient', '-thumbnail', `${size}x${size}>`, '-quality', '80', temp],
           { timeout: 30_000 },
           (error) => (error ? reject(error) : resolve()),
         )
       })
+      renameSync(temp, out)
       return out
     } catch {
       return path
