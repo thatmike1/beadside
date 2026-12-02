@@ -90,7 +90,7 @@ function remarkHtmlAsText() {
 
 const plugins = [remarkGfm, remarkInlineSteps, remarkBreaks, remarkHtmlAsText]
 
-const components: Components = {
+const baseComponents: Components = {
   a: ({ node: _node, href, children, ...rest }) =>
     href ? (
       <a {...rest} href={href} target="_blank" rel="noopener noreferrer">
@@ -107,14 +107,34 @@ const components: Components = {
   ),
 }
 
-/** renders stored markdown read-only; `className` picks the surface's type scale */
+/**
+ * renders stored markdown read-only; `className` picks the surface's type scale. `refs` maps an
+ * image path as written to a picture key the server serves; an image it cannot serve shows its name
+ */
 export const MarkdownText = memo(function MarkdownText({
   text,
   className,
+  refs,
+  onPicture,
 }: {
   text: string
   className?: string
+  refs?: Record<string, string>
+  onPicture?: (key: string) => void
 }) {
+  const components: Components = {
+    ...baseComponents,
+    img: ({ src, alt }) => {
+      const raw = typeof src === 'string' ? src : ''
+      const key = refs?.[raw] ?? refs?.[raw.replace(/^\.\//, '')]
+      if (!key) return <span className="md-missing">{alt || raw.split('/').pop()}</span>
+      return (
+        <button type="button" className="md-picture" onClick={() => onPicture?.(key)}>
+          <img src={`/api/pictures/${key}?w=960`} alt={alt ?? ''} loading="lazy" />
+        </button>
+      )
+    },
+  }
   return (
     <div className={className ? `md ${className}` : 'md'}>
       <Markdown remarkPlugins={plugins} components={components}>

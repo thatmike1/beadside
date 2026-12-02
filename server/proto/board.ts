@@ -1,0 +1,337 @@
+// turns one `bd export` into what the prototype shows: a summary per bead (its live state as a
+// headline, why it waits on Mike, its home and its pictures) and, on demand, the full detail
+import { classifyAuthor, type HumanIdentity } from '../authors'
+import type { Comment, Issue, IssueWithComments } from '../bd'
+import type { ResolvedBoardConfig } from '../config'
+import { parseAsk } from '../asks'
+import { isDeferred, parseTry } from '../tries'
+import type {
+  AskView,
+  BeadDetail,
+  BeadSummary,
+  CommentView,
+  KitItem,
+  LinkView,
+  PictureRef,
+  StateLine,
+  TryView,
+  WaitKind,
+  Who,
+} from '../../ui/src/board-types'
+import type { PictureIndex, PictureText } from './pictures'
+
+const SUMMARY_PICTURES = 6
+
+/** the id without its repo prefix: `ccChat-general-1x78.1` gives `1x78.1` */
+export function shortOf(id: string): string {
+  const base = id.replace(/(\.\d+)+$/, '')
+  const cut = base.lastIndexOf('-')
+  return cut > 0 ? id.slice(cut + 1) : id
+}
+
+/** markdown markers off one line, so a headline reads as a sentence */
+function plain(line: string): string {
+  return line
+    .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|>\s*|\d+\.\s+)/, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .trim()
+}
+
+/**
+ * the headline of a comment: its first non-empty line, or the first sentence of it when that
+ * line runs long, and the rest as markdown
+ */
+export function splitHeadline(text: string): { headline: string; rest: string } {
+  const lines = text.replace(/\r\n/g, '\n').split('\n')
+  let index = lines.findIndex((line) => plain(line))
+  if (index < 0) return { headline: '', rest: '' }
+  let headline = plain(lines[index]!)
+  let rest = lines.slice(index + 1).join('\n').trim()
+  if (headline.length > 260) {
+    const cut = /^(.{40,260}?[.!?])\s/.exec(headline)
+    if (cut) {
+      const tail = headline.slice(cut[1]!.length).trim()
+      headline = cut[1]!
+      rest = `${tail}${rest ? `\n\n${rest}` : ''}`
+    } else {
+      const space = headline.lastIndexOf(' ', 240)
+      const tail = headline.slice(space).trim()
+      headline = `${headline.slice(0, space)}…`
+      rest = `…${tail}${rest ? `\n\n${rest}` : ''}`
+    }
+  }
+  return { headline, rest }
+}
+
+function whoOf(author: string, human: HumanIdentity): { who: Who; name: string } {
+  const by = classifyAuthor(author, human)
+  if (by.self) return { who: 'mike', name: 'You' }
+  if (by.kind === 'agent') return { who: 'agent', name: by.name }
+  // the shared git name older comments carry cannot say who wrote it
+  return { who: 'other', name: by.kind === 'human' ? by.name : 'someone' }
+}
+
+function stateLine(comment: Comment, human: HumanIdentity): StateLine {
+  const { headline, rest } = splitHeadline(comment.text)
+  return { ...whoOf(comment.author, human), at: comment.created_at, headline, more: rest.length > 0 }
+}
+
+function parentOf(issue: Issue): string | null {
+  const edge = issue.dependencies?.find((dep) => dep.type === 'parent-child' && dep.issue_id === issue.id)
+  return edge?.depends_on_id ?? null
+}
+
+const str = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+/** the texts a bead's pictures can come from, each with where and when it was written */
+function textsOf(entry: IssueWithComments): PictureText[] {
+  const { issue, comments } = entry
+  const texts: PictureText[] = [
+    { from: 'description', at: issue.created_at, text: issue.description },
+    { from: 'notes', at: issue.updated_at, text: str(issue.notes) },
+    { from: 'design', at: issue.created_at, text: str(issue['design']) },
+    { from: 'acceptance', at: issue.created_at, text: str(issue['acceptance_criteria']) },
+  ]
+  for (const comment of comments) texts.push({ from: 'comment', at: comment.created_at, text: comment.text })
+  const metadata = issue['metadata']
+  if (metadata && typeof metadata === 'object') {
+    texts.push({ from: 'check kit', at: issue.updated_at, text: JSON.stringify(metadata) })
+  }
+  return texts.filter((t) => t.text)
+}
+
+interface Built {
+  summary: BeadSummary
+  entry: IssueWithComments
+  refs: Record<string, string>
+  pictures: PictureRef[]
+  missing: string[]
+}
+
+export interface BoardModel {
+  beads: BeadSummary[]
+  byId: Map<string, Built>
+}
+
+/** seen markers from bd kv: bead id → the newest reply time any device marked seen */
+export function seenFromKv(kv: Record<string, string>): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const [key, value] of Object.entries(kv)) {
+    const match = /^beadside\.seen\.[^.]+\.(.+)$/.exec(key)
+    if (!match) continue
+    const id = match[1]!
+    if (!out.has(id) || value > out.get(id)!) out.set(id, value)
+  }
+  return out
+}
+
+export function buildBoard(
+  corpus: IssueWithComments[],
+  config: ResolvedBoardConfig,
+  human: HumanIdentity,
+  pictures: PictureIndex,
+  seen: Map<string, string>,
+  now = new Date(),
+): BoardModel {
+  const laneLabels = config.lanes.map((lane) => lane.label)
+  const waitingLabels = new Set(config.waiting?.labels ?? [])
+  const thoughtLabel = config.thoughts?.label ?? 'random-thought'
+  const tryLabel = config.tryIt?.label ?? 'try-it'
+  const tryKey = config.tryIt?.key ?? 'try'
+  const askKey = config.asks?.key ?? 'ask'
+  const noteLabel = config.note?.addLabel ?? 'from-mike'
+
+  const parents = new Map<string, string | null>()
+  const childCount = new Map<string, number>()
+  const openChildCount = new Map<string, number>()
+  for (const { issue } of corpus) {
+    const parent = parentOf(issue)
+    parents.set(issue.id, parent)
+    if (parent) {
+      childCount.set(parent, (childCount.get(parent) ?? 0) + 1)
+      if (issue.status !== 'closed') openChildCount.set(parent, (openChildCount.get(parent) ?? 0) + 1)
+    }
+  }
+  const ownLane = new Map<string, string | null>()
+  for (const { issue } of corpus) ownLane.set(issue.id, issue.labels.find((label) => laneLabels.includes(label)) ?? null)
+  const laneOf = (id: string): string | null => {
+    let at: string | null = id
+    for (let hops = 0; at && hops < 6; hops++) {
+      const lane = ownLane.get(at)
+      if (lane) return lane
+      at = parents.get(at) ?? null
+    }
+    return null
+  }
+
+  const byId = new Map<string, Built>()
+  const beads: BeadSummary[] = []
+  for (const entry of corpus) {
+    const { issue, comments } = entry
+    const sorted = [...comments].sort((a, b) => a.created_at.localeCompare(b.created_at))
+    const newest = sorted.at(-1)
+    const labels = issue.labels
+    const open = issue.status !== 'closed'
+
+    // why it waits, strongest first
+    let wait: WaitKind | null = null
+    let waitAt: string | null = null
+    let question: string | null = null
+    if (open) {
+      const ask = parseAsk(issue['metadata'], askKey)
+      const lastHuman = [...sorted].reverse().find((c) => classifyAuthor(c.author, human).self)
+      const lastAgent = [...sorted].reverse().find((c) => classifyAuthor(c.author, human).kind === 'agent')
+      const reply = lastHuman && lastAgent && lastAgent.created_at > lastHuman.created_at ? lastAgent : null
+      const replySeen = reply && (seen.get(issue.id) ?? '') >= reply.created_at
+      if (labels.includes('needs-mike')) {
+        wait = 'decide'
+        waitAt = newest?.created_at ?? issue.updated_at
+      } else if (ask && !ask.answered) {
+        wait = 'ask'
+        question = ask.question
+        waitAt = ask.last_raised ?? issue.updated_at
+      } else if (reply && !replySeen) {
+        wait = 'reply'
+        waitAt = reply.created_at
+      } else if (labels.includes('quick-job')) {
+        wait = 'quick'
+        waitAt = issue.updated_at
+      } else if (labels.includes(tryLabel) && !isDeferred(issue, now)) {
+        wait = 'try'
+        waitAt = str(parseTry(issue['metadata'], tryKey)?.shipped) || issue.updated_at
+      } else if (labels.some((label) => waitingLabels.has(label) && label !== 'needs-mike')) {
+        wait = 'talk'
+        waitAt = issue.updated_at
+      }
+      if (ask && !ask.answered) question = ask.question
+    }
+
+    const found = pictures.collect(textsOf(entry))
+    // pictures written into the bead lead; ones from files it links follow, and stay off its rows
+    const all: PictureRef[] = found.pictures.map(({ key, name, from, at }) => ({ key, name, from, at }))
+    const direct = all.filter((p) => !p.from.startsWith('linked file'))
+    const refs = [...direct, ...all.filter((p) => p.from.startsWith('linked file'))]
+
+    const summary: BeadSummary = {
+      id: issue.id,
+      short: shortOf(issue.id),
+      title: issue.title,
+      status: issue.status,
+      type: issue.issue_type,
+      labels,
+      lane: laneOf(issue.id),
+      parent: parents.get(issue.id) ?? null,
+      created: issue.created_at,
+      updated: issue.updated_at,
+      closed: issue.closed_at ?? null,
+      latest: newest ? stateLine(newest, human) : null,
+      lead: splitHeadline(issue.description).headline,
+      wait,
+      waitAt,
+      question,
+      thought: labels.includes(thoughtLabel),
+      unreadNote: labels.includes(noteLabel),
+      pictures: direct.slice(0, SUMMARY_PICTURES),
+      pictureTotal: direct.length,
+      children: childCount.get(issue.id) ?? 0,
+      openChildren: openChildCount.get(issue.id) ?? 0,
+      comments: comments.length,
+    }
+    beads.push(summary)
+    byId.set(issue.id, { summary, entry, refs: found.refs, pictures: refs, missing: found.missing })
+  }
+  return { beads, byId }
+}
+
+const LINK_NAMES: Record<string, [string, string]> = {
+  // type: [as seen from the bead that depends, as seen from the other side]
+  'parent-child': ['part of', 'contains'],
+  blocks: ['blocked by', 'blocks'],
+  'discovered-from': ['found while working on', 'led to'],
+  'relates-to': ['related', 'related'],
+  related: ['related', 'related'],
+  duplicates: ['duplicate of', 'duplicated by'],
+  supersedes: ['supersedes', 'superseded by'],
+}
+
+function tryView(issue: Issue, key: string): TryView | null {
+  const kit = parseTry(issue['metadata'], key)
+  if (!kit) return null
+  const items: KitItem[] = kit.kit.map((item) => {
+    switch (item.type) {
+      case 'link':
+        return { type: 'link', label: item.label, value: item.href, href: item.href }
+      case 'copy':
+        return { type: 'copy', label: item.label, value: item.text, href: null }
+      case 'path':
+        return { type: 'path', label: item.label, value: item.path, href: null }
+      case 'spec':
+        return { type: 'spec', label: item.label, value: item.value, href: null }
+      case 'qr':
+        return { type: 'copy', label: item.label, value: item.text, href: null }
+      case 'image':
+        return { type: 'image', label: item.alt, value: item.src, href: null }
+    }
+  })
+  return { title: kit.title, app: kit.app, expect: kit.expect, steps: kit.steps, kit: items }
+}
+
+function askView(issue: Issue, key: string): AskView | null {
+  const ask = parseAsk(issue['metadata'], key)
+  if (!ask || ask.answered) return null
+  return { question: ask.question, options: ask.options, lean: ask.lean, why: ask.why }
+}
+
+export function detailOf(
+  model: BoardModel,
+  id: string,
+  config: ResolvedBoardConfig,
+  human: HumanIdentity,
+): BeadDetail | null {
+  const built = model.byId.get(id)
+  if (!built) return null
+  const { issue, comments } = built.entry
+  const views: CommentView[] = [...comments]
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .map((comment) => {
+      const { headline, rest } = splitHeadline(comment.text)
+      return { id: comment.id, ...whoOf(comment.author, human), at: comment.created_at, headline, rest, text: comment.text }
+    })
+
+  const links: LinkView[] = []
+  const push = (kind: string, otherId: string) => {
+    const other = model.byId.get(otherId)?.summary
+    if (!other || links.some((l) => l.id === otherId && l.kind === kind)) return
+    links.push({ kind, id: otherId, title: other.title, status: other.status })
+  }
+  for (const dep of issue.dependencies ?? []) {
+    if (dep.issue_id !== id) continue
+    push(LINK_NAMES[dep.type]?.[0] ?? dep.type, dep.depends_on_id)
+  }
+  for (const other of model.byId.values()) {
+    for (const dep of other.entry.issue.dependencies ?? []) {
+      if (dep.depends_on_id !== id || dep.issue_id === id) continue
+      push(LINK_NAMES[dep.type]?.[1] ?? dep.type, dep.issue_id)
+    }
+  }
+
+  return {
+    summary: built.summary,
+    description: issue.description,
+    notes: str(issue.notes),
+    design: str(issue['design']),
+    acceptance: str(issue['acceptance_criteria']),
+    closeReason: str(issue.close_reason),
+    comments: views,
+    links,
+    pictures: built.pictures,
+    missing: built.missing,
+    refs: built.refs,
+    tryKit: tryView(issue, config.tryIt?.key ?? 'try'),
+    ask: askView(issue, config.asks?.key ?? 'ask'),
+  }
+}
