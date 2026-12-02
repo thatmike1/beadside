@@ -8,8 +8,19 @@ import { Entry } from './entry'
 
 const PAGE = 30
 
-export function Moved({ model, selected, onOpen }: { model: Model; selected: string | null; onOpen: (id: string) => void }) {
-  const [limit, setLimit] = useState(PAGE)
+export function Moved({
+  model,
+  selected,
+  onOpen,
+  wide = false,
+}: {
+  model: Model
+  selected: string | null
+  onOpen: (id: string) => void
+  /** maximized: each day's entries in as many columns as the width holds, and more of them */
+  wide?: boolean
+}) {
+  const [limit, setLimit] = useState(wide ? PAGE * 4 : PAGE)
   const items = model.feed.slice(0, limit)
   const days: { label: string; beads: BeadSummary[]; done: number }[] = []
   for (const bead of items) {
@@ -21,7 +32,7 @@ export function Moved({ model, selected, onOpen }: { model: Model; selected: str
   }
   if (!items.length) return <p className="quiet empty-note">Nothing moved this week.</p>
   return (
-    <div className="moved">
+    <div className={`moved ${wide ? 'wide' : ''}`}>
       {days.map((day) => (
         <section key={day.label} className="moved-day">
           <h3 className="day-head">

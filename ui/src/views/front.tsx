@@ -1,13 +1,19 @@
 // the front page: what waits on you in three lanes, and beside it either the strands (every
 // open bead, one thread per home) or what moved lately. ready to try lives off the wall, behind
-// the quiet mark in the masthead
+// the quiet mark in the masthead. any lane, or the side column, can take the screen
+import { Maximize2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { BeadSummary, WaitKind } from '../board-types'
+import type { BeadSummary } from '../board-types'
 import { BeadRow } from '../components/bead-row'
+import { LaneCard } from '../components/lane-card'
+import { MaxPanel } from '../components/max-panel'
 import { Moved } from '../components/moved'
+import { Roll } from '../components/roll'
 import { Strands } from '../components/strands'
 import { plural } from '../format'
 import { WAIT_COPY, type Model } from '../model'
+import { usePresence } from '../presence'
+import type { Maxed } from '../route'
 
 interface Nav {
   model: Model
@@ -16,11 +22,14 @@ interface Nav {
   onHome: (id: string) => void
 }
 
+type LaneKind = Exclude<Maxed, 'side'>
 type Side = 'strands' | 'moved'
 const SIDE_KEY = 'beadside.e.side'
 // at this width the lanes and the side column sit next to each other, and the page fits the
 // screen: the side column scrolls inside itself and the lanes fill its height with whole rows
 const FIT_WIDTH = 1880
+// a cleared row: a sweep of the lane's colour, then it slides out and its gap closes
+const LEAVE_MS = 620
 
 function useWide(ref: React.RefObject<HTMLElement | null>, min: number): boolean {
   const [wide, setWide] = useState(false)
@@ -36,51 +45,82 @@ function useWide(ref: React.RefObject<HTMLElement | null>, min: number): boolean
   return wide
 }
 
-export function Front(props: Nav) {
-  const { model } = props
-  const decide = [...model.wall.decide, ...model.wall.ask, ...model.wall.quick].sort((a, b) =>
-    (b.waitAt ?? '').localeCompare(a.waitAt ?? ''),
-  )
-  const { reply, talk } = model.wall
+/** the beads in a lane, newest wait first. decide holds the asks and quick jobs too */
+export function laneBeads(model: Model, kind: LaneKind): BeadSummary[] {
+  if (kind === 'decide')
+    return [...model.wall.decide, ...model.wall.ask, ...model.wall.quick].sort((a, b) => (b.waitAt ?? '').localeCompare(a.waitAt ?? ''))
+  return model.wall[kind]
+}
+
+export function Front(props: Nav & { max: Maxed | null; onMax: (which: Maxed) => void; onRestore: () => void }) {
+  const { model, max, onMax, onRestore } = props
+  const nav = { model, selected: props.selected, onOpen: props.onOpen, onHome: props.onHome }
   const [side, setSide] = useState<Side>(() => (localStorage.getItem(SIDE_KEY) === 'moved' ? 'moved' : 'strands'))
   useEffect(() => {
     localStorage.setItem(SIDE_KEY, side)
   }, [side])
   const frontRef = useRef<HTMLDivElement>(null)
   const fit = useWide(frontRef, FIT_WIDTH)
-  const lane = { ...props, fit }
+  const lane = { ...nav, fit, onMax }
 
   return (
-    <div className={`front ${fit ? 'fit' : ''}`} ref={frontRef}>
-      <Statement model={model} />
-      <div className="front-grid">
-        <div className="wall">
-          <Lane kind="decide" beads={decide} {...lane} />
-          <Lane kind="reply" beads={reply} {...lane} />
-          <Lane kind="talk" beads={talk} {...lane} />
-        </div>
-        <section className="side" aria-label={side === 'strands' ? 'Strands' : 'What moved'}>
-          <div className="side-head">
-            <div className="toggle" role="tablist" aria-label="What the column shows">
-              <button type="button" role="tab" aria-selected={side === 'strands'} className="press" onClick={() => setSide('strands')}>
-                Strands
-              </button>
-              <button type="button" role="tab" aria-selected={side === 'moved'} className="press" onClick={() => setSide('moved')}>
-                What moved <span className="toggle-count">{model.feed.length}</span>
-              </button>
+    <>
+      <div className={`front ${fit ? 'fit' : ''}`} ref={frontRef} inert={max !== null || undefined}>
+        <Statement model={model} />
+        <div className="front-grid">
+          <div className="wall">
+            <Lane kind="decide" beads={laneBeads(model, 'decide')} {...lane} />
+            <Lane kind="reply" beads={laneBeads(model, 'reply')} {...lane} />
+            <Lane kind="talk" beads={laneBeads(model, 'talk')} {...lane} />
+          </div>
+          <section className="side" aria-label={side === 'strands' ? 'Strands' : 'What moved'} data-max-source="side">
+            <SideHead model={model} side={side} setSide={setSide} onMax={() => onMax('side')} />
+            <div className="side-body" key={side}>
+              {side === 'strands' ? <Strands {...nav} /> : <Moved {...nav} />}
             </div>
-            <p className="takeaway">
-              {side === 'strands'
-                ? 'Everything open, one thread per home. Left of the knot is yours.'
-                : 'The newest word on each bead an agent touched this week'}
-            </p>
-          </div>
-          <div className="side-body" key={side}>
-            {side === 'strands' ? <Strands {...props} /> : <Moved {...props} />}
-          </div>
-        </section>
+          </section>
+        </div>
       </div>
+      {max && max !== 'side' && <MaxLane key={max} kind={max} beads={laneBeads(model, max)} {...nav} onRestore={onRestore} />}
+      {max === 'side' && (
+        <MaxPanel
+          which="side"
+          className="max-side"
+          label={side === 'strands' ? 'Strands, maximized' : 'What moved, maximized'}
+          onRestore={onRestore}
+          head={<SideHead model={model} side={side} setSide={setSide} />}
+        >
+          <div key={side}>{side === 'strands' ? <Strands {...nav} wide /> : <Moved {...nav} wide />}</div>
+        </MaxPanel>
+      )}
+    </>
+  )
+}
+
+function SideHead({ model, side, setSide, onMax }: { model: Model; side: Side; setSide: (side: Side) => void; onMax?: () => void }) {
+  return (
+    <div className="side-head">
+      <div className="toggle" role="tablist" aria-label="What the column shows">
+        <button type="button" role="tab" aria-selected={side === 'strands'} className="press" onClick={() => setSide('strands')}>
+          Strands
+        </button>
+        <button type="button" role="tab" aria-selected={side === 'moved'} className="press" onClick={() => setSide('moved')}>
+          What moved <span className="toggle-count">{model.feed.length}</span>
+        </button>
+      </div>
+      <p className="takeaway">
+        {side === 'strands' ? 'Everything open, one thread per home. Left of the knot is yours.' : 'The newest word on each bead an agent touched this week'}
+      </p>
+      {onMax && <MaxButton label={side === 'strands' ? 'Strands' : 'What moved'} onClick={onMax} />}
     </div>
+  )
+}
+
+function MaxButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="press max-button" onClick={onClick} aria-label={`${label}: take the screen`} title="Take the screen">
+      <Maximize2 size={15} strokeWidth={2.5} aria-hidden="true" />
+    </button>
   )
 }
 
@@ -89,13 +129,23 @@ function Statement({ model }: { model: Model }) {
   const replies = model.wall.reply.length
   const talks = model.wall.talk.length
   const parts: React.ReactNode[] = []
-  if (calls) parts.push(<span key="c" className="n w-decide">{plural(calls, 'call')}</span>)
-  if (replies) parts.push(<span key="r" className="n w-reply">{plural(replies, 'reply', 'replies')}</span>)
+  if (calls)
+    parts.push(
+      <span key="c" className="n w-decide">
+        <Roll value={calls} /> {calls === 1 ? 'call' : 'calls'}
+      </span>,
+    )
+  if (replies)
+    parts.push(
+      <span key="r" className="n w-reply">
+        <Roll value={replies} /> {replies === 1 ? 'reply' : 'replies'}
+      </span>,
+    )
   return (
     <header className="statement">
       <h1>
         {parts.length === 0 ? (
-          'Nothing waits on you right now.'
+          <span className="all-clear">Nothing waits on you right now.</span>
         ) : (
           <>
             {join(parts)} {calls + replies === 1 ? 'waits' : 'wait'} on you.
@@ -103,8 +153,15 @@ function Statement({ model }: { model: Model }) {
         )}
       </h1>
       <p>
-        {talks > 0 ? `${plural(talks, 'thing')} ${talks === 1 ? 'wants' : 'want'} a talk first. ` : ''}
-        {model.openCount} open in all, {model.feed.length} moved this week.
+        {talks > 0 && (
+          <>
+            <span className="n w-talk">
+              <Roll value={talks} /> {talks === 1 ? 'thing wants' : 'things want'}
+            </span>{' '}
+            a talk first.{' '}
+          </>
+        )}
+        <Roll value={model.openCount} /> open in all, <Roll value={model.feed.length} /> moved this week.
       </p>
       {model.pinned.length > 0 && <Pinned beads={model.pinned} />}
     </header>
@@ -134,19 +191,39 @@ function join(parts: React.ReactNode[]): React.ReactNode[] {
 
 const LANE_LIMIT = 5
 
+/** true from the moment a lane's count drops to zero while the page is open */
+function useCleared(count: number): boolean {
+  const [cleared, setCleared] = useState(false)
+  const was = useRef(count)
+  useEffect(() => {
+    if (was.current > 0 && count === 0) setCleared(true)
+    if (count > 0) setCleared(false)
+    was.current = count
+  }, [count])
+  return cleared
+}
+
 // a lane shows five rows when the page stacks. side by side with the strands it shows as many
 // whole rows as its height holds: every row is laid out, the ones past the fold are hidden, so
-// measuring never moves anything
-function Lane({ kind, beads, model, selected, onOpen, fit }: Nav & { kind: WaitKind; beads: BeadSummary[]; fit: boolean }) {
-  const [all, setAll] = useState(false)
+// measuring never moves anything. what it cannot show opens in the maximized lane
+function Lane({
+  kind,
+  beads,
+  model,
+  selected,
+  onOpen,
+  fit,
+  onMax,
+}: Nav & { kind: LaneKind; beads: BeadSummary[]; fit: boolean; onMax: (which: Maxed) => void }) {
   const [fits, setFits] = useState(beads.length)
   const rowsRef = useRef<HTMLDivElement>(null)
   const copy = WAIT_COPY[kind]
-  const fitting = fit && !all
+  const present = usePresence(beads, (b) => b.id, LEAVE_MS)
+  const cleared = useCleared(beads.length)
 
   useLayoutEffect(() => {
     const box = rowsRef.current
-    if (!fitting || !box) return
+    if (!fit || !box) return
     const count = () => {
       const limit = box.getBoundingClientRect().top + box.clientHeight
       let n = 0
@@ -160,41 +237,112 @@ function Lane({ kind, beads, model, selected, onOpen, fit }: Nav & { kind: WaitK
     const observer = new ResizeObserver(count)
     observer.observe(box)
     return () => observer.disconnect()
-  }, [fitting, beads.length])
+  }, [fit, present.length])
 
-  const shown = fit || all ? beads : beads.slice(0, LANE_LIMIT)
-  const hidden = fitting ? beads.length - fits : beads.length - shown.length
+  const shown = fit ? present : present.slice(0, LANE_LIMIT + present.filter((p) => p.leaving).length)
+  const visible = fit ? Math.min(fits, present.length) : shown.length
+  const hidden = beads.length - present.slice(0, visible).filter((p) => !p.leaving).length
+  const empty = beads.length === 0 && present.length === 0
   return (
-    <section className={`lane w-${kind} ${beads.length === 0 ? 'empty' : ''} ${all ? 'all' : ''}`}>
+    <section
+      className={`lane w-${kind} ${empty ? 'empty' : ''} ${cleared ? 'cleared' : ''}`}
+      data-max-source={kind}
+      aria-label={copy.title}
+    >
       <header className="lane-head">
-        <span className="lane-count">{beads.length}</span>
-        <span>
+        <Roll value={beads.length} className="lane-count" />
+        <span className="lane-name">
           <h2>{copy.title}</h2>
-          <p className="takeaway">{beads.length ? copy.note : 'nothing here'}</p>
+          <p className="takeaway">{beads.length ? copy.note : cleared ? 'cleared just now' : 'nothing here'}</p>
         </span>
+        {beads.length > 0 && <MaxButton label={copy.title} onClick={() => onMax(kind)} />}
       </header>
       <div className="lane-rows" ref={rowsRef}>
-        {shown.map((bead, index) => {
-          const cut = fitting && index >= fits
+        {shown.map(({ item: bead, key, leaving }, index) => {
+          const cut = fit && index >= fits
           return (
-            <div key={bead.id} className="lane-row" data-cut={cut || undefined} inert={cut || undefined}>
-              <BeadRow
-                bead={bead}
-                model={model}
-                selected={selected === bead.id}
-                onOpen={onOpen}
-                size="compact"
-                tape={bead.wait === 'quick' ? 'quick job' : bead.wait === 'ask' ? 'answer' : null}
-              />
+            <div
+              key={key}
+              className="lane-row"
+              data-cut={cut || undefined}
+              data-leaving={leaving || undefined}
+              inert={cut || leaving || undefined}
+            >
+              <div className="lane-row-inner">
+                <BeadRow
+                  bead={bead}
+                  model={model}
+                  selected={selected === bead.id}
+                  onOpen={onOpen}
+                  size="compact"
+                  tape={bead.wait === 'quick' ? 'quick job' : bead.wait === 'ask' ? 'answer' : null}
+                />
+              </div>
             </div>
           )
         })}
+        {empty && <Clear cleared={cleared} />}
       </div>
-      {(hidden > 0 || all) && (
-        <button type="button" className="press lane-more" onClick={() => setAll(!all)}>
-          {all ? 'Show fewer' : `Show all ${beads.length}`}
+      {hidden > 0 && (
+        <button type="button" className="press lane-more" onClick={() => onMax(kind)}>
+          <Maximize2 size={14} strokeWidth={2.5} aria-hidden="true" />
+          All {beads.length}
+          <span className="lane-more-rest">, {hidden} more</span>
         </button>
       )}
     </section>
+  )
+}
+
+/** what an empty lane says: a stamp when you just cleared it, a quiet line when it was empty */
+function Clear({ cleared }: { cleared: boolean }) {
+  if (!cleared) return <p className="lane-empty quiet">Nothing waits here.</p>
+  return (
+    <div className="lane-clear" role="status">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="21" />
+        <path d="M14 25 l7 7 l13 -15" />
+      </svg>
+      <span>All clear.</span>
+    </div>
+  )
+}
+
+function MaxLane({ kind, beads, model, selected, onOpen, onRestore }: Nav & { kind: LaneKind; beads: BeadSummary[]; onRestore: () => void }) {
+  const copy = WAIT_COPY[kind]
+  const present = usePresence(beads, (b) => b.id, LEAVE_MS)
+  const cleared = useCleared(beads.length)
+  const pictures = beads.reduce((n, b) => n + b.pictureTotal, 0)
+  return (
+    <MaxPanel
+      which={kind}
+      className={`max-lane w-${kind} ${beads.length === 0 ? 'empty' : ''}`}
+      label={`${copy.title}, maximized`}
+      onRestore={onRestore}
+      head={
+        <>
+          <Roll value={beads.length} className="lane-count" />
+          <span className="lane-name">
+            <h2>{copy.title}</h2>
+            <p className="takeaway">
+              {beads.length ? copy.note : cleared ? 'cleared just now' : 'nothing here'}
+              {pictures > 0 ? `, ${plural(pictures, 'picture')} among them` : ''}
+            </p>
+          </span>
+        </>
+      }
+    >
+      {present.length === 0 ? (
+        <Clear cleared={cleared} />
+      ) : (
+        <div className="lane-cards">
+          {present.map(({ item: bead, key, leaving }) => (
+            <div key={key} className="lane-card-slot" data-leaving={leaving || undefined} inert={leaving || undefined}>
+              <LaneCard bead={bead} model={model} selected={selected === bead.id} onOpen={onOpen} />
+            </div>
+          ))}
+        </div>
+      )}
+    </MaxPanel>
   )
 }

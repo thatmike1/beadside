@@ -1,0 +1,615 @@
+/* the front page, round 3: a louder statement, counts that roll, lanes that take the screen,
+   rows that leave when they are cleared, and a lane that says so when it empties */
+
+/* ---------- the statement ---------- */
+
+.statement h1 {
+  font-size: clamp(34px, 3vw, 74px);
+  font-weight: 680;
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.statement .n {
+  font-weight: 760;
+}
+.statement p {
+  margin-top: 12px;
+  font-size: clamp(17px, 0.62vw + 9px, 21px);
+}
+.statement p .n {
+  font-weight: 650;
+}
+.n.w-talk {
+  color: var(--talk);
+}
+.statement .all-clear {
+  color: var(--try);
+}
+
+/* ---------- a number that rolls ---------- */
+
+.roll {
+  display: inline-grid;
+  font-variant-numeric: tabular-nums;
+}
+.roll > span {
+  grid-area: 1 / 1;
+}
+.roll[data-rolling] {
+  /* only while a roll plays: the digits travel inside the line, not over it */
+  clip-path: inset(-0.12em -0.3em);
+}
+.roll-was {
+  pointer-events: none;
+}
+
+/* ---------- lanes ---------- */
+
+.w-decide {
+  --tone: var(--decide);
+}
+.w-reply {
+  --tone: var(--reply);
+}
+.w-talk {
+  --tone: var(--talk);
+}
+.lane {
+  transition: background-color 400ms ease;
+}
+.lane-head {
+  align-items: flex-start;
+}
+.lane-head .lane-count {
+  font-size: clamp(46px, 1.2vw + 30px, 64px);
+  letter-spacing: -0.06em;
+}
+.lane-name {
+  min-width: 0;
+  flex: 1;
+  padding-top: 2px;
+}
+.max-button {
+  --sh: 2px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--ink-2);
+}
+.lane-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.lane-more-rest {
+  margin-left: -6px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.side-head .max-button {
+  margin-left: auto;
+}
+.lane-empty {
+  padding: 4px 14px 12px;
+}
+
+/* a row wraps its bead so the gap can close after it leaves */
+.lane-row {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.lane-row-inner {
+  min-height: 0;
+}
+
+/* cleared: a sweep of the lane's colour says it registered, the row slides out, the gap closes.
+   one pass, never replayed: a row that comes back simply stops leaving */
+.lane-row[data-leaving] {
+  pointer-events: none;
+  animation: row-close 620ms linear both;
+}
+.lane-row[data-leaving] .lane-row-inner {
+  overflow: hidden;
+}
+.lane-row[data-leaving] .row {
+  position: relative;
+  animation: row-leave 620ms linear both;
+}
+.lane-row[data-leaving] .row::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--tone, var(--ink)) 18%, transparent);
+  transform-origin: left center;
+  animation: row-sweep 620ms linear both;
+}
+@keyframes row-sweep {
+  0% {
+    transform: scaleX(0);
+    animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  28%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+@keyframes row-leave {
+  0%,
+  30% {
+    transform: none;
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  62%,
+  100% {
+    transform: translateX(32px);
+    opacity: 0;
+  }
+}
+@keyframes row-close {
+  0%,
+  58% {
+    grid-template-rows: 1fr;
+    animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1);
+  }
+  100% {
+    grid-template-rows: 0fr;
+  }
+}
+:root[data-motion='calm'] .lane-row[data-leaving],
+:root[data-motion='calm'] .lane-row[data-leaving] .row,
+:root[data-motion='calm'] .lane-row[data-leaving] .row::after {
+  animation: none;
+}
+:root[data-motion='calm'] .lane-row[data-leaving] {
+  animation: fade-out 240ms ease-out both;
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* an empty lane: a stamp when you just cleared it */
+.lane-clear {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 14px;
+  color: var(--try);
+  font-family: var(--display);
+  font-weight: 680;
+  font-size: 26px;
+  letter-spacing: -0.03em;
+}
+.lane-clear svg {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lane-clear circle {
+  stroke-dasharray: 132;
+  animation: draw-ring 520ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+}
+.lane-clear path {
+  stroke-dasharray: 32;
+  animation: draw-tick 300ms cubic-bezier(0.23, 1, 0.32, 1) 460ms both;
+}
+.lane-clear span {
+  animation: clear-word 360ms cubic-bezier(0.23, 1, 0.32, 1) 380ms both;
+}
+@keyframes draw-ring {
+  from {
+    stroke-dashoffset: 132;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes draw-tick {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes clear-word {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+:root[data-motion='calm'] .lane-clear :is(circle, path) {
+  animation: none;
+}
+:root[data-motion='calm'] .lane-clear {
+  animation: fade-in 240ms ease-out both;
+}
+:root[data-motion='calm'] .lane-clear span {
+  animation: none;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- a lane or the side column takes the screen ---------- */
+
+:root[data-maxed] {
+  overflow: hidden;
+}
+/* the board under a maximized part steps back: veiled, still faintly there */
+.max-backdrop {
+  position: fixed;
+  z-index: 4;
+  inset: var(--mast-h) 0 0 0;
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  backdrop-filter: blur(6px);
+}
+.max-panel {
+  --pad: clamp(20px, 1.6vw, 40px);
+  position: fixed;
+  z-index: 4;
+  top: calc(var(--mast-h) + 14px);
+  bottom: 16px;
+  left: var(--gutter);
+  right: var(--gutter);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--empty-fill);
+  box-shadow:
+    0 0 0 1px var(--rule-soft),
+    0 40px 80px -48px rgba(30, 32, 35, 0.45);
+}
+@supports (corner-shape: squircle) {
+  .max-panel {
+    border-radius: 28px;
+    corner-shape: squircle;
+  }
+}
+@media (min-width: 2000px) {
+  :root:has(.app.has-reader) .max-panel {
+    right: calc(var(--reader-w) + 40px);
+  }
+}
+.max-lane.w-decide {
+  background: var(--decide-fill);
+}
+.max-lane.w-reply {
+  background: var(--reply-fill);
+}
+.max-lane.w-talk {
+  background: var(--talk-fill);
+}
+.max-lane.empty {
+  background: var(--empty-fill);
+}
+.max-side {
+  background: var(--paper-2);
+}
+.max-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 0 var(--pad) 40px;
+  border-radius: inherit;
+}
+.max-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 calc(-1 * var(--pad)) 6px;
+  padding: 22px var(--pad) 18px;
+  background: inherit;
+}
+.max-panel .max-head {
+  background-color: var(--empty-fill);
+}
+.max-lane.w-decide .max-head {
+  background-color: var(--decide-fill);
+}
+.max-lane.w-reply .max-head {
+  background-color: var(--reply-fill);
+}
+.max-lane.w-talk .max-head {
+  background-color: var(--talk-fill);
+}
+.max-side .max-head {
+  background-color: var(--paper-2);
+}
+.max-head .lane-count {
+  font-family: var(--display);
+  font-weight: 760;
+  font-size: clamp(56px, 2.4vw + 24px, 104px);
+  line-height: 0.82;
+  letter-spacing: -0.065em;
+  color: var(--tone, var(--ink-3));
+}
+.max-head h2 {
+  font-size: clamp(26px, 0.8vw + 16px, 38px);
+  letter-spacing: -0.035em;
+}
+.max-head .takeaway {
+  font-size: 15px;
+}
+.max-head .side-head {
+  margin: 0;
+  flex: 1;
+}
+.max-restore {
+  --sh: 3px;
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px 0 14px;
+  font-size: 15px;
+  font-weight: 620;
+  white-space: nowrap;
+}
+.max-restore kbd {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1.5px solid var(--ink-3);
+  border-bottom-width: 2.5px;
+  color: var(--ink-2);
+  background: var(--paper-2);
+}
+
+/* the cards: newspaper columns, as many as the width holds, read down then across */
+.lane-cards {
+  columns: 440px;
+  column-gap: 14px;
+}
+.lane-card-slot {
+  break-inside: avoid;
+  padding-bottom: 14px;
+}
+.lane-card-slot[data-leaving] {
+  pointer-events: none;
+  animation: card-leave 620ms linear both;
+}
+@keyframes card-leave {
+  0%,
+  25% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+:root[data-motion='calm'] .lane-card-slot[data-leaving] {
+  animation: fade-out 240ms ease-out both;
+}
+.lane-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  padding: 16px 18px 17px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  transition: background-color 140ms ease;
+}
+@supports (corner-shape: squircle) {
+  .lane-card {
+    border-radius: 22px;
+    corner-shape: squircle;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .lane-card:hover {
+    background: rgba(255, 255, 255, 0.88);
+  }
+}
+.lane-card.selected {
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.card-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.card-where .tape {
+  margin: 0;
+}
+.card-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 620;
+}
+.card-title {
+  font-family: var(--display);
+  font-weight: 620;
+  font-size: 19px;
+  line-height: 1.22;
+  letter-spacing: -0.018em;
+  text-wrap: pretty;
+}
+.card-label {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.card-ask {
+  display: block;
+  padding: 10px 13px 11px;
+  border-radius: 9px;
+  background: color-mix(in oklch, var(--tone, var(--ink)) 9%, #fff);
+  font-weight: 540;
+  font-size: 15.5px;
+  line-height: 1.45;
+}
+.card-ask .card-label {
+  color: var(--tone, var(--ink-3));
+}
+.card-latest {
+  display: block;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.card-lead {
+  color: var(--ink-3);
+}
+.card-filed,
+.card-children {
+  margin: 0;
+}
+.card-pictures {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 2px;
+}
+.card-pictures.n1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.card-pictures.n2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.card-picture {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--rule-soft);
+}
+.card-pictures.n1 .card-picture {
+  aspect-ratio: 16 / 9;
+}
+.card-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.card-more {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(30, 32, 35, 0.72);
+}
+.max-lane .lane-clear {
+  padding: 40px 0;
+  font-size: 40px;
+}
+.max-lane .lane-clear svg {
+  width: 64px;
+  height: 64px;
+}
+
+/* ---------- the side column, maximized ---------- */
+
+.strands.wide {
+  columns: 680px;
+  column-gap: 64px;
+}
+.strands.wide .legend {
+  column-span: all;
+  margin-bottom: 12px;
+}
+.strands.wide .strand-lane {
+  break-inside: auto;
+}
+.strands.wide .strand-lane-head {
+  break-after: avoid;
+}
+.strands.wide .strand {
+  break-inside: avoid;
+}
+.strands.wide .strand {
+  grid-template-columns: minmax(170px, 34%) minmax(0, 1fr);
+  padding: 7px 0 8px;
+}
+.strand-latest {
+  grid-column: 2;
+  display: block;
+  min-width: 0;
+  margin-top: -2px;
+  padding: 2px 6px 2px 0;
+  border-radius: 6px;
+  text-align: left;
+}
+.strand-latest-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 13.5px;
+  line-height: 1.42;
+  color: var(--ink-2);
+}
+.strand-latest-meta {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+@media (hover: hover) and (pointer: fine) {
+  .strand-latest:hover .strand-latest-text {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--rule);
+    text-underline-offset: 3px;
+  }
+}
+
+.moved.wide .moved-day {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr));
+  column-gap: 44px;
+}
+.moved.wide .day-head {
+  grid-column: 1 / -1;
+}
+.moved.wide .entry {
+  border-top: 0;
+  border-bottom: 1px solid var(--rule);
+}
+.moved.wide .entry-picture {
+  width: 120px;
+  height: 84px;
+}

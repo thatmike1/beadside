@@ -67,7 +67,20 @@ interface Tip {
   below: boolean
 }
 
-export function Strands({ model, selected, onOpen, onHome }: { model: Model; selected: string | null; onOpen: (id: string) => void; onHome: (id: string) => void }) {
+export function Strands({
+  model,
+  selected,
+  onOpen,
+  onHome,
+  wide = false,
+}: {
+  model: Model
+  selected: string | null
+  onOpen: (id: string) => void
+  onHome: (id: string) => void
+  /** maximized: lanes side by side, and each strand says its newest word */
+  wide?: boolean
+}) {
   const [tip, setTip] = useState<Tip | null>(null)
   const groups: { key: string; title: string; note: string; color: string | null; homes: Home[] }[] = model.lanes.map((lane) => ({
     key: lane.label,
@@ -81,11 +94,11 @@ export function Strands({ model, selected, onOpen, onHome }: { model: Model; sel
   for (const group of groups) group.homes.sort((a, b) => membersOf(b).length - membersOf(a).length || a.title.localeCompare(b.title))
 
   const strand = (home: Home) => (
-    <Strand key={home.id} home={home} members={membersOf(home)} selected={selected} onOpen={onOpen} onHome={onHome} onTip={setTip} />
+    <Strand key={home.id} home={home} members={membersOf(home)} selected={selected} onOpen={onOpen} onHome={onHome} onTip={setTip} wide={wide} />
   )
 
   return (
-    <div className="strands" onMouseLeave={() => setTip(null)}>
+    <div className={`strands ${wide ? 'wide' : ''}`} onMouseLeave={() => setTip(null)}>
       <ul className="legend" aria-label="How beads are drawn">
         <li>
           <span className="sb k-call" style={{ ['--h' as string]: 'var(--ink-2)' }}>
@@ -171,6 +184,7 @@ function Strand({
   onOpen,
   onHome,
   onTip,
+  wide,
 }: {
   home: Home
   members: Member[]
@@ -178,6 +192,7 @@ function Strand({
   onOpen: (id: string) => void
   onHome: (id: string) => void
   onTip: (tip: Tip | null) => void
+  wide: boolean
 }) {
   const yours = members.filter((m) => YOURS.has(m.kind))
   const rest = members.filter((m) => !YOURS.has(m.kind))
@@ -202,6 +217,7 @@ function Strand({
         )}
         {rest.map(bead)}
       </div>
+      {wide && <StrandLatest home={home} members={members} onOpen={onOpen} />}
     </div>
   )
 }
@@ -240,6 +256,22 @@ function StrandBead({
       onBlur={() => onTip(null)}
     >
       <i />
+    </button>
+  )
+}
+
+/** the newest word under a home, for the maximized strands: what moved last, and on which bead */
+function StrandLatest({ home, members, onOpen }: { home: Home; members: Member[]; onOpen: (id: string) => void }) {
+  const newest = members.reduce<Member | null>((best, m) => (!best || activity(m.bead) > activity(best.bead) ? m : best), null)
+  const bead = newest?.bead ?? home.epic
+  const text = bead ? stateText(bead) : ''
+  if (!bead || !text) return null
+  return (
+    <button type="button" className="strand-latest" onClick={() => onOpen(bead.id)}>
+      <span className="strand-latest-text">{text}</span>
+      <span className="strand-latest-meta">
+        {bead.title}, {ago(activity(bead))}
+      </span>
     </button>
   )
 }
