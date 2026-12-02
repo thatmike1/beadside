@@ -1,0 +1,404 @@
+// end-to-end check of every write: a fresh beads store with made-up beads, the real server over
+// it, each write over http, and the store read back with bd to prove the effect. prints a line
+// per check and exits non-zero on any failure. `pnpm run e2e`; needs bd on PATH.
+//
+// the store lives under ~/.cache/beadside-e2e (outside any git repo) and is deleted afterwards;
+// pass --keep to leave it for a look
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+const KEEP = process.argv.includes('--keep')
+const HUMAN = 'human:e2e-tester'
+const SEED_ACTOR = 'e2e-seed'
+
+// ---- the store
+
+const cache = process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache')
+const store = join(cache, 'beadside-e2e', `run-${Date.now()}`)
+
+function insideGit(dir: string): boolean {
+  try {
+    execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, stdio: 'pipe' })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function bd(args: string[], input?: string): string {
+  return execFileSync('bd', args, {
+    cwd: store,
+    encoding: 'utf8',
+    input,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: { ...process.env, BEADS_ACTOR: SEED_ACTOR, BD_NON_INTERACTIVE: '1' },
+  })
+}
+
+const bdJson = <T>(args: string[]): T => JSON.parse(bd([...args, '--json'])) as T
+
+interface StoredIssue {
+  id: string
+  status: string
+  priority: number
+  labels?: string[]
+  close_reason?: string
+  due_at?: string
+  defer_until?: string
+  created_by?: string
+  metadata?: Record<string, unknown>
+}
+interface StoredComment {
+  author: string
+  text: string
+}
+
+const show = (id: string): StoredIssue => bdJson<StoredIssue[]>(['show', id])[0]!
+const comments = (id: string): StoredComment[] => bdJson<StoredComment[] | null>(['comments', id]) ?? []
+const kv = (): Record<string, unknown> => bdJson<Record<string, unknown>>(['kv', 'list'])
+const exists = (id: string): boolean => {
+  try {
+    show(id)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString()
+
+/** the local calendar day, as the board's own day keys use it */
+const localDay = (d = new Date()) => {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+const SEED = [
+  { id: 'e2e-call', title: 'Pick the fence colour', labels: ['garden', 'needs-human'], priority: 1 },
+  { id: 'e2e-talk', title: 'Talk through the shed plan', labels: ['house', 'talk-first'] },
+  {
+    id: 'e2e-ask',
+    title: 'Which hose length',
+    labels: ['garden'],
+    metadata: { ask: { question: 'Ten or twenty metres?', options: [{ k: 'ten' }, { k: 'twenty' }], first_raised: '2026-11-20' } },
+  },
+  ...(['works', 'broken', 'cant'] as const).map((v) => ({
+    id: `e2e-try-${v}`,
+    title: `Check the new gate latch (${v})`,
+    labels: ['house', 'try-it'],
+    metadata: { try: { title: 'Open the gate with one hand', expect: 'it swings shut by itself', steps: ['open it', 'let go'], kit: [] } },
+  })),
+  { id: 'e2e-due', title: 'Order the compost', labels: ['garden'], due_at: day(3) },
+  { id: 'e2e-stale', title: 'Sort the tool drawer', labels: ['house'], created_at: '2026-01-05T10:00:00Z', updated_at: '2026-01-06T10:00:00Z' },
+  { id: 'e2e-thought', title: 'A pond, maybe', labels: ['idea'] },
+  { id: 'e2e-close', title: 'Return the borrowed ladder', labels: ['house'] },
+  { id: 'e2e-snooze', title: 'Repaint the mailbox', labels: ['house'] },
+  { id: 'e2e-reply', title: 'Fix the dripping tap', labels: ['house'] },
+]
+
+const CONFIG = {
+  human: { id: HUMAN, name: 'Tester' },
+  lanes: [{ label: 'garden' }, { label: 'house' }],
+  waiting: { labels: ['needs-human', 'talk-first'] },
+  note: { addLabel: 'from-human', offerToClear: ['needs-human'] },
+  thoughts: { label: 'idea' },
+  capture: { labels: ['idea', 'garden'] },
+  asks: {},
+  tryIt: {},
+}
+
+function makeStore(): void {
+  mkdirSync(store, { recursive: true })
+  if (insideGit(store)) throw new Error(`${store} sits inside a git repository; refusing to make a store there`)
+  bd(['init', '--prefix', 'e2e', '--non-interactive', '--skip-hooks', '--skip-agents', '--quiet'])
+  const now = new Date().toISOString()
+  const lines = SEED.map((b) =>
+    JSON.stringify({ issue_type: 'task', status: 'open', priority: 2, created_at: now, updated_at: now, description: '', ...b }),
+  )
+  bd(['import', '-'], `${lines.join('\n')}\n`)
+  // a reply waiting to be seen: the human's note, then an agent's answer
+  bd(['comments', 'add', 'e2e-reply', `--author=${HUMAN}`, '--', 'is it the washer?'])
+  bd(['comments', 'add', 'e2e-reply', '--author=agent:claude', '--', 'Yes, the washer. Swapped it.'])
+  writeFileSync(join(store, '.beadside.json'), `${JSON.stringify(CONFIG, null, 2)}\n`)
+}
+
+// ---- the server
+
+interface Server {
+  child: ChildProcess
+  url: string
+  token: string
+  device: string
+}
+
+async function startServer(extra: string[] = []): Promise<Server> {
+  const child = spawn(process.execPath, [join(ROOT, 'bin', 'beadside.mjs'), '--repo', store, '--port', '0', '--no-open', ...extra], {
+    cwd: ROOT,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, BEADS_ACTOR: '' },
+  })
+  let log = ''
+  const url = await new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`server did not start:\n${log}`)), 30_000)
+    const read = (chunk: Buffer) => {
+      log += chunk.toString()
+      const match = /open: (http:\/\/127\.0\.0\.1:\d+)\//.exec(log)
+      if (match) {
+        clearTimeout(timer)
+        resolve(match[1]!)
+      }
+    }
+    child.stdout!.on('data', read)
+    child.stderr!.on('data', read)
+    child.on('exit', (code) => reject(new Error(`server exited with ${code}:\n${log}`)))
+  })
+  const session = (await (await fetch(`${url}/api/session`)).json()) as { token: string; device: string }
+  return { child, url, token: session.token, device: session.device }
+}
+
+async function stopServer(server: Server): Promise<void> {
+  if (server.child.exitCode !== null) return
+  const done = new Promise((resolve) => server.child.once('exit', resolve))
+  server.child.kill('SIGTERM')
+  await Promise.race([done, new Promise((resolve) => setTimeout(resolve, 5000))])
+}
+
+async function send(server: Server, method: 'POST' | 'DELETE', path: string, body?: unknown) {
+  const response = await fetch(`${server.url}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', 'x-bd-token': server.token, origin: server.url },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+  const text = await response.text()
+  let json: Record<string, unknown> = {}
+  try {
+    json = JSON.parse(text) as Record<string, unknown>
+  } catch {
+    // not json
+  }
+  return { status: response.status, json }
+}
+
+// ---- checks
+
+interface Row {
+  write: string
+  ok: boolean
+  detail: string
+}
+const rows: Row[] = []
+
+async function check(write: string, run: () => Promise<string | void>): Promise<void> {
+  try {
+    const detail = await run()
+    rows.push({ write, ok: true, detail: detail ?? '' })
+  } catch (error) {
+    rows.push({ write, ok: false, detail: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+function expect(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message)
+}
+
+function okStatus(response: { status: number; json: Record<string, unknown> }, what: string) {
+  expect(response.status === 200, `${what} answered ${response.status}: ${JSON.stringify(response.json)}`)
+}
+
+const lastComment = (id: string) => comments(id).at(-1)
+
+async function run(): Promise<void> {
+  makeStore()
+  const server = await startServer()
+  try {
+    await check('note, with clear', async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-call/comment', { text: 'Go with green.', clear: true }), 'comment')
+      const c = lastComment('e2e-call')
+      expect(c?.author === HUMAN && c.text === 'Go with green.', `last comment is ${JSON.stringify(c)}`)
+      const labels = show('e2e-call').labels ?? []
+      expect(labels.includes('from-human'), `note flag missing: ${labels}`)
+      expect(!labels.includes('needs-human'), `waiting label still on: ${labels}`)
+      return `author ${c.author}, labels ${labels.join(' ')}`
+    })
+
+    await check('note, without clear', async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-talk/comment', { text: 'Tomorrow works.' }), 'comment')
+      const labels = show('e2e-talk').labels ?? []
+      expect(labels.includes('from-human') && labels.includes('talk-first'), `labels ${labels}`)
+      expect(lastComment('e2e-talk')?.author === HUMAN, 'wrong author')
+      return `labels ${labels.join(' ')}`
+    })
+
+    await check('ask answer', async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-ask/ask/answer', { text: 'twenty' }), 'answer')
+      const answered = (show('e2e-ask').metadata?.['ask'] as { answered?: { text?: string; by?: string } } | undefined)?.answered
+      expect(answered?.text === 'twenty' && answered.by === HUMAN, `ask.answered is ${JSON.stringify(answered)}`)
+      expect(lastComment('e2e-ask')?.text === 'twenty', 'answer comment missing')
+      expect((show('e2e-ask').labels ?? []).includes('from-human'), 'note flag missing')
+      return `ask.answered.text ${answered.text}, by ${answered.by}`
+    })
+
+    await check('verdict works', async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-try-works/try/verdict', { verdict: 'works' }), 'verdict')
+      const issue = show('e2e-try-works')
+      expect(issue.status === 'closed', `status ${issue.status}`)
+      expect(!(issue.labels ?? []).includes('try-it'), `labels ${issue.labels}`)
+      const last = (issue.metadata?.['try'] as { last?: { result?: string } } | undefined)?.last
+      expect(last?.result === 'works', `try.last ${JSON.stringify(last)}`)
+      return `closed, try-it off, try.last.result ${last.result}`
+    })
+
+    await check('verdict broken', async () => {
+      const refused = await send(server, 'POST', '/api/issues/e2e-try-broken/try/verdict', { verdict: 'broken' })
+      expect(refused.status === 400, `broken without a note answered ${refused.status}`)
+      okStatus(await send(server, 'POST', '/api/issues/e2e-try-broken/try/verdict', { verdict: 'broken', note: 'it sticks halfway' }), 'verdict')
+      const issue = show('e2e-try-broken')
+      const labels = issue.labels ?? []
+      expect(issue.status !== 'closed', 'closed')
+      expect(!labels.includes('try-it') && labels.includes('from-human'), `labels ${labels}`)
+      expect(lastComment('e2e-try-broken')?.text.includes('it sticks halfway'), 'note missing from the comment')
+      return `open, try-it off, flagged: ${labels.join(' ')}`
+    })
+
+    await check("verdict couldn't check", async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-try-cant/try/verdict', { verdict: 'cant', note: 'away from home' }), 'verdict')
+      const labels = show('e2e-try-cant').labels ?? []
+      expect(labels.includes('try-it') && labels.includes('from-human'), `labels ${labels}`)
+      return `try-it kept, flagged: ${labels.join(' ')}`
+    })
+
+    await check('status close, with reason', async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-close/status', { status: 'closed', reason: 'given back' }), 'close')
+      const issue = show('e2e-close')
+      expect(issue.status === 'closed' && issue.close_reason === 'given back', `${issue.status} / ${issue.close_reason}`)
+      return `closed, reason "${issue.close_reason}"`
+    })
+
+    await check('status reopen', async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-close/status', { status: 'open' }), 'reopen')
+      expect(show('e2e-close').status === 'open', 'not reopened')
+      return 'open again'
+    })
+
+    await check('status defer (snooze)', async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-snooze/status', { status: 'deferred', until: '+2w' }), 'defer')
+      const issue = show('e2e-snooze')
+      const until = Date.parse(issue.defer_until ?? '')
+      const days = (until - Date.now()) / 86_400_000
+      expect(issue.status === 'deferred' && days > 12 && days < 16, `${issue.status}, defer_until ${issue.defer_until}`)
+      return `deferred until ${issue.defer_until}`
+    })
+
+    await check('priority', async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-due/priority', { priority: 0 }), 'priority')
+      expect(show('e2e-due').priority === 0, 'priority unchanged')
+      return 'p0'
+    })
+
+    await check('labels', async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-due/labels', { add: ['house'], remove: ['garden'] }), 'labels')
+      const labels = show('e2e-due').labels ?? []
+      expect(labels.includes('house') && !labels.includes('garden'), `labels ${labels}`)
+      return `labels ${labels.join(' ')}`
+    })
+
+    await check('keep', async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-stale/keep', {}), 'keep')
+      const kept = show('e2e-stale').metadata?.['kept_at']
+      expect(kept === localDay(), `kept_at ${kept}`)
+      return `kept_at ${kept}`
+    })
+
+    await check('due', async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-due/due', { due: '2027-01-15' }), 'due')
+      const due = show('e2e-due').due_at ?? ''
+      expect(due.startsWith('2027-01-1'), `due_at ${due}`)
+      return `due_at ${due}`
+    })
+
+    let captured = ''
+    await check('capture', async () => {
+      const response = await send(server, 'POST', '/api/issues', { title: 'Plant a cherry tree' })
+      okStatus(response, 'capture')
+      captured = (response.json['issue'] as { id: string }).id
+      const issue = show(captured)
+      const labels = issue.labels ?? []
+      expect(labels.includes('idea') && labels.includes('garden'), `labels ${labels}`)
+      return `${captured}, labels ${labels.join(' ')}`
+    })
+
+    await check('capture undo (delete)', async () => {
+      const refused = await send(server, 'DELETE', '/api/issues/e2e-thought')
+      expect(refused.status === 403 && exists('e2e-thought'), `deleting a seeded bead answered ${refused.status}`)
+      okStatus(await send(server, 'DELETE', `/api/issues/${captured}`), 'delete')
+      expect(!exists(captured), `${captured} still exists`)
+      return `${captured} gone, seeded bead refused (403)`
+    })
+
+    await check('seen', async () => {
+      const before = (await (await fetch(`${server.url}/api/board`)).json()) as { beads: { id: string; wait: string | null; reply: { at: string } | null }[] }
+      const reply = before.beads.find((b) => b.id === 'e2e-reply')
+      expect(reply?.wait === 'reply' && reply.reply, `e2e-reply waits as ${reply?.wait}`)
+      okStatus(await send(server, 'POST', '/api/issues/e2e-reply/seen', { at: reply.reply.at }), 'seen')
+      const key = `beadside.seen.${server.device}.e2e-reply`
+      expect(kv()[key] === reply.reply.at, `kv ${key} = ${String(kv()[key])}`)
+      const after = (await (await fetch(`${server.url}/api/board`)).json()) as typeof before
+      expect(after.beads.find((b) => b.id === 'e2e-reply')?.wait === null, 'still waits as a reply after seen')
+      return `${key} = ${reply.reply.at}, the board stops waiting`
+    })
+
+    await check('stale picks', async () => {
+      const today = localDay()
+      okStatus(await send(server, 'POST', '/api/stale-picks', { day: today, ids: ['e2e-stale'] }), 'stale picks')
+      const key = `beadside.picks.${server.device}`
+      const stored = JSON.parse(String(kv()[key])) as { day: string; ids: string[] }
+      expect(stored.day === today && stored.ids.join() === 'e2e-stale', `kv ${key} = ${String(kv()[key])}`)
+      return `${key} = ${stored.ids.join(',')} for ${stored.day}`
+    })
+
+    await check('board and detail read the writes', async () => {
+      const detail = (await (await fetch(`${server.url}/api/beads/e2e-call`)).json()) as {
+        summary: { labels: string[]; unreadNote: boolean; priority: number }
+        comments: { who: string; text: string }[]
+      }
+      expect(detail.summary.unreadNote && detail.comments.at(-1)?.who === 'mike', JSON.stringify(detail.summary))
+      return 'detail shows the note and the flag'
+    })
+  } finally {
+    await stopServer(server)
+  }
+
+  const readOnly = await startServer(['--read-only'])
+  try {
+    await check('--read-only refuses', async () => {
+      const before = comments('e2e-talk').length
+      const response = await send(readOnly, 'POST', '/api/issues/e2e-talk/comment', { text: 'should not land' })
+      expect(response.status === 403 && response.json['readOnly'] === true, `answered ${response.status} ${JSON.stringify(response.json)}`)
+      expect(comments('e2e-talk').length === before, 'a comment landed')
+      return `403, "${String(response.json['error'])}", store unchanged`
+    })
+  } finally {
+    await stopServer(readOnly)
+  }
+}
+
+let fatal: unknown = null
+try {
+  await run()
+} catch (error) {
+  fatal = error
+} finally {
+  if (KEEP) console.log(`store kept at ${store}`)
+  else rmSync(store, { recursive: true, force: true })
+}
+
+const width = Math.max(...rows.map((r) => r.write.length), 5)
+for (const row of rows) console.log(`${row.ok ? 'pass' : 'FAIL'}  ${row.write.padEnd(width)}  ${row.detail}`)
+if (fatal) console.error(`e2e could not finish: ${fatal instanceof Error ? fatal.message : String(fatal)}`)
+const failed = rows.filter((r) => !r.ok).length
+console.log(`${rows.length - failed}/${rows.length} passed`)
+process.exit(fatal || failed ? 1 : 0)
