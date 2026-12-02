@@ -151,3 +151,6 @@ export async function write(path: string, body: Record<string, unknown> = {}): P
   if (json.saved) return { saved: true, message: 'saved' }
   return { saved: false, message: json.refused ? `${json.error} — refused: bd ${json.refused}` : (json.error ?? 'not saved') }
 }
+
+/** a picture url at a thumbnail width the server makes: 240, 480 or 960 */
+export const thumb = (src: string, width: 240 | 480 | 960) => `${src}&w=${width}`

@@ -35,6 +35,15 @@ body {
   font-size: 15.25px;
   line-height: 1.55;
   letter-spacing: -0.002em;
+}
+
+/* tabular figures only where numbers line up; in running text the grotesk's tnum also
+   makes , . : tabular and opens wide gaps around them */
+.rail-n,
+.tile-by,
+.side-facts dd,
+.earlier-when,
+.row-age {
   font-variant-numeric: tabular-nums;
 }
 
@@ -108,7 +117,8 @@ kbd {
 
 .find {
   position: relative;
-  flex: 1 1 640px;
+  flex: 1 1 400px;
+  min-width: 220px;
   max-width: 900px;
   display: flex;
   align-items: center;
@@ -141,6 +151,7 @@ kbd {
 }
 
 .nav {
+  white-space: nowrap;
   text-decoration: none;
   padding: 6px 12px;
   border-radius: 999px;
@@ -159,6 +170,7 @@ kbd {
 }
 
 .jot-open {
+  white-space: nowrap;
   border: 1px dashed var(--ink-3);
   background: none;
   padding: 6px 12px;
@@ -316,19 +328,10 @@ kbd {
   background: var(--sheet);
 }
 
-.tile--pic {
-  grid-column: span 2;
-}
-
-.tile--yours {
+.tile--yours .tile-why {
   background: var(--lime);
-  margin: 0;
-  padding: 16px 18px 18px;
-}
-
-.tile--yours:hover {
-  background: color-mix(in srgb, var(--lime) 80%, white);
-  box-shadow: var(--shadow);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
 }
 
 .tile--dim {
@@ -342,7 +345,7 @@ kbd {
 .tile-pic {
   position: relative;
   display: block;
-  aspect-ratio: 16 / 8;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: 6px;
   background: var(--paper-2);
@@ -380,6 +383,7 @@ kbd {
 }
 
 .lane-mark {
+  flex: none;
   display: inline-grid;
   place-items: center;
   width: 18px;
@@ -437,9 +441,6 @@ kbd {
   -webkit-line-clamp: 6;
 }
 
-.tile--pic .tile-word {
-  font-size: 22px;
-}
 
 .tile-meta {
   display: flex;
@@ -453,9 +454,6 @@ kbd {
   color: var(--ink-3);
 }
 
-.tile--yours .tile-by {
-  color: color-mix(in srgb, var(--ink) 60%, var(--lime));
-}
 
 .tile-title {
   display: -webkit-box;
@@ -480,6 +478,53 @@ mark {
   background: var(--lime);
   color: var(--ink);
   padding: 0 1px;
+}
+
+/* the older ones that want you, one line each under the tiles */
+.yours-rest {
+  margin-top: 30px;
+}
+
+.yours-rest h3 {
+  font-family: var(--word);
+  font-size: 17px;
+  margin: 0 0 6px;
+}
+
+.row-why {
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--lime);
+  padding: 0 6px;
+  margin-right: 8px;
+  border-radius: 3px;
+}
+
+.closed-list {
+  margin-top: 26px;
+}
+
+.closed-list h3 {
+  font-family: var(--word);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-2);
+  margin: 0 0 4px;
+}
+
+.closed-list .row-title {
+  color: var(--ink-2);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.closed-list .row-title,
+.yours-rest .row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* things on you that are not today's tiles: one line of links */
@@ -625,7 +670,7 @@ mark {
   list-style: none;
   margin: 0;
   padding: 0;
-  columns: 2 620px;
+  columns: 4 520px;
   column-gap: 40px;
 }
 
@@ -901,6 +946,11 @@ mark {
   letter-spacing: -0.028em;
   margin: 8px 0 18px;
   text-wrap: pretty;
+}
+
+.read-word.is-long {
+  font-size: clamp(23px, 1.7vw, 28px);
+  line-height: 1.18;
 }
 
 .read-rest {
@@ -1335,6 +1385,16 @@ mark {
 }
 
 /* ---------- narrower screens ---------- */
+
+@media (max-width: 1500px) {
+  .proto-flag {
+    font-size: 0;
+  }
+  .proto-flag::after {
+    content: 'read-only';
+    font-size: 12.5px;
+  }
+}
 
 @media (max-width: 1100px) {
   :root {

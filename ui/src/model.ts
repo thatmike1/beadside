@@ -64,6 +64,8 @@ export interface WallCut {
   pinned: Dispatch[]
 }
 
+const moment = (d: Dispatch) => (d.yours?.kind === 'reply' ? d.yours.since : d.updated_at)
+
 const isWorkBead = (d: Dispatch) => d.type !== 'epic'
 
 export function cutWall(beads: Dispatch[], seen: ReadonlySet<string>, now = new Date()): WallCut {
@@ -88,8 +90,11 @@ export function cutWall(beads: Dispatch[], seen: ReadonlySet<string>, now = new 
       if (kind === 'thought') placed.add(d.id)
     }
   }
-  const order: Record<string, number> = { reply: 0, due: 1, decide: 2 }
-  nowTiles.sort((a, b) => (order[a.yours!.kind]! - order[b.yours!.kind]!) || (a.yours!.since < b.yours!.since ? 1 : -1))
+  // due first, then whatever moved last: a fresh answer and a fresh call read alike
+  nowTiles.sort((a, b) => {
+    const due = Number(b.yours!.kind === 'due') - Number(a.yours!.kind === 'due')
+    return due || (moment(a) < moment(b) ? 1 : -1)
+  })
   answeredClosed.sort((a, b) => (a.reply!.at < b.reply!.at ? 1 : -1))
   for (const list of Object.values(shelves)) list.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
 

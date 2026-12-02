@@ -1,7 +1,7 @@
 // one bead on the wall: its latest word is the headline, the title is the small print
 
 import type { CSSProperties, ReactNode } from 'react'
-import type { Dispatch } from '../api'
+import { thumb, type Dispatch } from '../api'
 import { YOURS_WHY, when } from '../model'
 import { beadHref } from '../route'
 
@@ -53,7 +53,7 @@ export function Tile({
     <a className={cls} href={beadHref(d.id)} data-id={d.id}>
       {d.picture && (
         <span className="tile-pic">
-          <img src={d.picture.src} alt="" loading="lazy" />
+          <img src={thumb(d.picture.src, 960)} alt="" loading="lazy" />
           {d.pictures > 1 && <span className="tile-pic-count">{d.pictures} pictures</span>}
         </span>
       )}

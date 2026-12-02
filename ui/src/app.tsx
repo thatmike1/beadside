@@ -3,7 +3,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { fetchPictures, fetchSearch, fetchWall, write, type Dispatch, type PictureEntry, type WallData } from './api'
+import { fetchPictures, fetchSearch, fetchWall, thumb, write, type Dispatch, type PictureEntry, type WallData } from './api'
 import { Sheet } from './components/sheet'
 import { LaneMark, Tile } from './components/tile'
 import { SHELVES, ago, cutWall, homeBeads, isFresh, when } from './model'
@@ -95,6 +95,16 @@ export function App() {
   }, [])
 
   const q = route.page.name === 'search' ? route.page.q : ''
+
+  // a new page starts at its top; opening or stepping through beads keeps the page where it is
+  const pageKey = pageHash(route.page)
+  const lastPage = useRef(pageKey)
+  useEffect(() => {
+    if (lastPage.current === pageKey) return
+    const wasSearch = lastPage.current.startsWith('#/search/') && pageKey.startsWith('#/search/')
+    lastPage.current = pageKey
+    if (!wasSearch) window.scrollTo(0, 0)
+  }, [pageKey])
 
   return (
     <div className={`app ${route.bead ? 'has-sheet' : ''}`}>
@@ -232,6 +242,9 @@ function PageView({
   }
 }
 
+/** the newest things that want you get tiles; the rest sit under them one line each */
+const YOURS_TILES = 9
+
 const fresh = (d: Dispatch) => !!previousLook && d.updated_at > previousLook
 
 function Band({
@@ -293,10 +306,29 @@ function WallPage({
         }
       >
         <div className="grid grid--yours">
-          {cut.now.map((d) => (
+          {cut.now.slice(0, YOURS_TILES).map((d) => (
             <Tile key={d.id} d={d} size="big" dim={!!d.reply && readNow.has(`${d.id}@${d.reply.at}`)} />
           ))}
         </div>
+        {cut.now.length > YOURS_TILES && (
+          <div className="yours-rest">
+            <h3>{cut.now.length - YOURS_TILES} older ones</h3>
+            <ul className="rows">
+              {cut.now.slice(YOURS_TILES).map((d) => (
+                <li key={d.id}>
+                  <a className={`row ${d.reply && readNow.has(`${d.id}@${d.reply.at}`) ? 'tile--dim' : ''}`} href={beadHref(d.id)}>
+                    <span className="row-title">
+                      <span className="row-why">{d.yours?.kind === 'reply' ? 'answered' : d.yours?.kind === 'due' ? 'due' : 'your call'}</span>
+                      {d.title}
+                    </span>
+                    <span className="row-word">{d.word.text}</span>
+                    <span className="row-age">{ago(d.yours?.since ?? d.updated_at)}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="also">
           {cut.answeredClosed.length > 0 && (
             <a className="also-item" href="#/shelf/answered">
@@ -335,10 +367,13 @@ function WallPage({
           }
         >
           <div className="grid">
-            {day.beads.map((d) => (
-              <Tile key={d.id} d={d} fresh={fresh(d)} />
-            ))}
+            {day.beads
+              .filter((d) => d.status !== 'closed')
+              .map((d) => (
+                <Tile key={d.id} d={d} fresh={fresh(d)} />
+              ))}
           </div>
+          <ClosedList beads={day.beads.filter((d) => d.status === 'closed')} />
         </Band>
       ))}
 
@@ -358,6 +393,29 @@ function WallPage({
         </p>
       </Band>
     </>
+  )
+}
+
+/** a day's closed beads, one line each: done is news, but small news */
+function ClosedList({ beads }: { beads: Dispatch[] }) {
+  if (beads.length === 0) return null
+  return (
+    <div className="closed-list">
+      <h3>Closed, {beads.length}</h3>
+      <ul className="rows">
+        {beads.map((d) => (
+          <li key={d.id}>
+            <a className="row" href={beadHref(d.id)}>
+              <span className="row-title">
+                <LaneMark d={d} /> {d.title}
+              </span>
+              <span className="row-word">{d.word.text}</span>
+              <span className="row-age">{d.home?.title ?? ''}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -403,7 +461,11 @@ function HomesPage({ data, setOrder }: { data: WallData; setOrder: (ids: string[
             <span className="home-counts">
               {h.beads.length} open
               {h.moved > 0 && `, ${h.moved} moved this week`}
-              {h.want > 0 && <b className="home-want">, {h.want} want you</b>}
+              {h.want > 0 && (
+                <>
+                  , <b className="home-want">{h.want} want you</b>
+                </>
+              )}
             </span>
             {h.beads[0] && (
               <span className="home-latest">
@@ -414,7 +476,7 @@ function HomesPage({ data, setOrder }: { data: WallData; setOrder: (ids: string[
             {h.pictures.length > 0 && (
               <span className="home-strip">
                 {h.pictures.slice(0, 5).map((p) => (
-                  <img key={p.picture.src} src={p.picture.src} alt="" loading="lazy" />
+                  <img key={p.picture.src} src={thumb(p.picture.src, 240)} alt="" loading="lazy" />
                 ))}
               </span>
             )}
@@ -536,7 +598,7 @@ function PicturesPage({ setOrder }: { setOrder: (ids: string[]) => void }) {
           <div className="contact">
             {g.items.map((p) => (
               <a key={p.picture.src} className={`shot ${p.status === 'closed' ? 'is-closed' : ''}`} href={beadHref(p.id)}>
-                <img src={p.picture.src} alt={p.picture.ref} loading="lazy" />
+                <img src={thumb(p.picture.src, 480)} alt={p.picture.ref} loading="lazy" />
                 <span className="shot-cap">
                   <span className="shot-title">{p.title}</span>
                   <span className="shot-meta">
@@ -597,17 +659,34 @@ function ShelfPage({
   )
 }
 
+/** lowercase with diacritics stripped one unit at a time, so indexes match the source (as search.ts folds) */
+function fold(text: string): string {
+  let out = ''
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!
+    out += (ch.normalize('NFD')[0] ?? ch).toLowerCase()[0] ?? ch
+  }
+  return out
+}
+
+/** marks every place a search term matched, čert found by cert included */
 function Highlight({ text, terms }: { text: string; terms: string[] }) {
-  if (terms.length === 0) return <>{text}</>
-  const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  const parts = text.split(new RegExp(`(${escaped.join('|')})`, 'gi'))
-  return (
-    <>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? <mark key={i}>{part}</mark> : <span key={i}>{part}</span>,
-      )}
-    </>
-  )
+  const folded = fold(text)
+  const marks: [number, number][] = []
+  for (const term of terms) {
+    if (!term) continue
+    for (let at = folded.indexOf(term); at >= 0; at = folded.indexOf(term, at + term.length)) marks.push([at, at + term.length])
+  }
+  marks.sort((a, b) => a[0] - b[0])
+  const out: ReactNode[] = []
+  let from = 0
+  for (const [start, end] of marks) {
+    if (start < from) continue
+    out.push(text.slice(from, start), <mark key={start}>{text.slice(start, end)}</mark>)
+    from = end
+  }
+  out.push(text.slice(from))
+  return <>{out}</>
 }
 
 const FIELD_WORD: Record<string, string> = {

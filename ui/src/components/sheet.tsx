@@ -3,7 +3,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { fetchBead, write, type CommentView, type Detail, type Picture } from '../api'
+import { fetchBead, thumb, write, type CommentView, type Detail, type Picture } from '../api'
 import { ago, when } from '../model'
 import { beadHref } from '../route'
 import { MarkdownText } from './markdown'
@@ -145,7 +145,7 @@ function SheetBody({ d, toast, onLight }: { d: Detail; toast: (m: string) => voi
               'nobody has written on it yet; this is how it was filed'
             )}
           </p>
-          <p className="read-word">{b.word.text}</p>
+          <p className={`read-word ${b.word.text.length > 130 ? 'is-long' : ''}`}>{b.word.text}</p>
           {latest && latestRest && <MarkdownText className="read-rest" text={latestRest} picture={pictureFor} />}
           {b.status === 'closed' && b.close_reason && b.close_reason !== 'Closed' && (
             <p className="read-closed">closed {b.closed_at ? when(b.closed_at) : ''}: {b.close_reason}</p>
@@ -156,7 +156,7 @@ function SheetBody({ d, toast, onLight }: { d: Detail; toast: (m: string) => voi
           <section className="read-pics">
             {d.pictures.map((p, i) => (
               <button type="button" key={p.src} className={`read-pic ${i === 0 ? 'is-lead' : ''}`} onClick={() => onLight(i)}>
-                <img src={p.src} alt={p.ref} loading="lazy" />
+                <img src={i === 0 ? p.src : thumb(p.src, 480)} alt={p.ref} loading="lazy" />
                 <span className="read-pic-cap">{p.ref.split('/').pop()}</span>
               </button>
             ))}
