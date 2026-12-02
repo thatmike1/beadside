@@ -18,7 +18,7 @@
 - **Pressables** (tabs, the toggle, Show all, verdicts, chips, Send, Close) have a hard 2-3px shadow. A press moves the control into its shadow; hover only tints the face. The current page and a toggle that is on are filled and stay raised on a pale shadow, so they keep the size of their neighbours and never look pressed. The shadow is its own layer that stays still while the control moves, so only transforms animate. Under reduced motion the shadow just goes while pressed. Rows and text blocks have no card look; the reader's latest update is a passage with a rule, not a card.
 - **Fonts** are self-hosted with `@fontsource-variable`. There are no CDN links left.
 
-## Round 2.1 (after Mike tried it)
+## Round 2.1 (after the first try)
 
 - **Masthead:** the wordmark is gone; the front page tab is labelled "beadside". Tabs come first, counts lead ("39 Thoughts", "27 ready to try"), every control is 38px tall on whole pixels, and the search box shares their border and corner without a shadow.
 - **Front page, wide:** from 1880px of view width the page fits the screen. The strands or What moved scroll inside their column, and each lane fills the same height with as many whole rows as fit, Show all at its foot. Narrower, the three lanes share one height with five rows each.
