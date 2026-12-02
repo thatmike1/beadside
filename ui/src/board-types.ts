@@ -7,6 +7,17 @@ export type WaitKind = 'decide' | 'ask' | 'reply' | 'quick' | 'try' | 'talk'
 
 export type Who = 'mike' | 'agent' | 'other'
 
+/**
+ * who wrote a bead down. `you`: typed by Mike himself. `via`: Mike's own capture, written up by
+ * the assistant he dictated it to (ChatGPT through the everything app). `agent`: an agent filed it
+ * from a conversation or its own work. `unsure`: the shared git name, with a written description
+ */
+export interface FiledBy {
+  kind: 'you' | 'via' | 'agent' | 'unsure'
+  /** Claude, Codex, ChatGPT; empty for you */
+  name: string
+}
+
 /** one picture a bead points at, served by key from /api/pictures/<key> */
 export interface PictureRef {
   key: string
@@ -53,6 +64,8 @@ export interface BeadSummary {
   /** for an ask, the question */
   question: string | null
   thought: boolean
+  /** who wrote the bead down, from created_by and, when that is a shared name, the text */
+  filedBy: FiledBy
   /** Mike's note an agent has not read yet (from-mike) */
   unreadNote: boolean
   pictures: PictureRef[]

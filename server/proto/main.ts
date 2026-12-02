@@ -1,4 +1,4 @@
-// prototype entry: a read-only board over a real backlog on 127.0.0.1:4442.
+// prototype entry (round 2): a read-only board over a real backlog on 127.0.0.1:4445.
 // `pnpm run proto` builds the ui and runs this; nothing it does can write to the backlog
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -17,7 +17,7 @@ const { values } = parseArgs({
 })
 const home = homedir()
 const repo = resolve(values.repo ?? join(home, 'git/ccChat-general'))
-const port = Number(values.port ?? 4442)
+const port = Number(values.port ?? 4445)
 if (port >= 1337 && port <= 1370) throw new Error('ports 1337-1370 are taken by the real services')
 
 // bd should not refresh a tracked jsonl export on our account; reads never write it anyway

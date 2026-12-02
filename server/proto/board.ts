@@ -10,6 +10,7 @@ import type {
   BeadDetail,
   BeadSummary,
   CommentView,
+  FiledBy,
   KitItem,
   LinkView,
   PictureRef,
@@ -73,6 +74,23 @@ function whoOf(author: string, human: HumanIdentity): { who: Who; name: string }
   if (by.kind === 'agent') return { who: 'agent', name: by.name }
   // the shared git name older comments carry cannot say who wrote it
   return { who: 'other', name: by.kind === 'human' ? by.name : 'someone' }
+}
+
+const CAPTURE_AGENTS: Record<string, string> = { 'agent:chatgpt': 'ChatGPT', 'agent:everything': 'ChatGPT' }
+
+/**
+ * who filed a bead. `agent:*` authors are certain; captures through ChatGPT are Mike's own words.
+ * a missing author is a bead typed into a capture box. the bare git names on older beads
+ * (michal.psencik, thatmike1) were shared by Mike and agents alike, so there the text decides:
+ * Mike's own typed beads carry no description, agents always write one
+ */
+export function filedByOf(issue: Pick<Issue, 'created_by' | 'description'>, human: HumanIdentity): FiledBy {
+  const author = (issue.created_by ?? '').trim()
+  if (CAPTURE_AGENTS[author]) return { kind: 'via', name: CAPTURE_AGENTS[author]! }
+  if (!author || author === human.id) return { kind: 'you', name: '' }
+  const by = classifyAuthor(author, human)
+  if (by.kind === 'agent') return { kind: 'agent', name: by.name }
+  return (issue.description ?? '').trim() ? { kind: 'unsure', name: '' } : { kind: 'you', name: '' }
 }
 
 function stateLine(comment: Comment, human: HumanIdentity): StateLine {
@@ -234,6 +252,7 @@ export function buildBoard(
       waitAt,
       question,
       thought: labels.includes(thoughtLabel),
+      filedBy: filedByOf(issue, human),
       unreadNote: labels.includes(noteLabel),
       pictures: direct.slice(0, SUMMARY_PICTURES),
       pictureTotal: direct.length,
