@@ -17,7 +17,8 @@
     "build": "vite build --config ui/vite.config.ts",
     "start": "tsx server/main.ts",
     "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p ui/tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "proto": "vite build --config ui/vite.config.ts && tsx server/proto.ts --repo \"$HOME/git/ccChat-general\" --port 4443"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.1",

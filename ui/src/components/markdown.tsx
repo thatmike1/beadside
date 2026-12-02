@@ -90,7 +90,7 @@ function remarkHtmlAsText() {
 
 const plugins = [remarkGfm, remarkInlineSteps, remarkBreaks, remarkHtmlAsText]
 
-const components: Components = {
+const baseComponents: Components = {
   a: ({ node: _node, href, children, ...rest }) =>
     href ? (
       <a {...rest} href={href} target="_blank" rel="noopener noreferrer">
@@ -107,14 +107,32 @@ const components: Components = {
   ),
 }
 
-/** renders stored markdown read-only; `className` picks the surface's type scale */
+/**
+ * renders stored markdown read-only; `className` picks the surface's type scale. `picture`
+ * maps an image path the text names to the url the server serves it under, or null when the
+ * file is not on this machine; without it images show as their path.
+ */
 export const MarkdownText = memo(function MarkdownText({
   text,
   className,
+  picture,
 }: {
   text: string
   className?: string
+  picture?: (ref: string) => string | null
 }) {
+  const components: Components = {
+    ...baseComponents,
+    img: ({ src, alt }) => {
+      const ref = typeof src === 'string' ? src : ''
+      const url = picture?.(ref) ?? null
+      return url ? (
+        <img className="md-img" src={url} alt={alt ?? ''} loading="lazy" />
+      ) : (
+        <span className="md-missing">{alt || ref} (picture not on this machine)</span>
+      )
+    },
+  }
   return (
     <div className={className ? `md ${className}` : 'md'}>
       <Markdown remarkPlugins={plugins} components={components}>

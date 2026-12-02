@@ -437,6 +437,53 @@ function parseJson<T>(raw: string, what: string): T {
   }
 }
 
+/** what a refused write in read-only mode says; the ui shows it as is */
+export const NOT_SAVED = 'prototype: not saved (read-only, nothing reached bd)'
+
+/** a write the read-only guard refused before anything spawned */
+export class ReadOnlyError extends BdError {
+  readonly args: string[]
+  constructor(args: string[]) {
+    super(NOT_SAVED, 403)
+    this.name = 'ReadOnlyError'
+    this.args = args
+  }
+}
+
+/**
+ * true when a bd invocation only reads. an allowlist, not a denylist: a subcommand this list
+ * does not know (a new bd verb, a typo) counts as a write and is refused.
+ */
+export function isReadOnlyArgs(args: readonly string[]): boolean {
+  const [verb, sub] = args
+  switch (verb) {
+    case 'export':
+    case 'show':
+    case 'list':
+    case 'search':
+    case 'history':
+    case 'version':
+    case 'statuses':
+    case 'ready':
+    case 'count':
+      return true
+    case 'comments':
+      // `bd comments <id> --json` reads; `bd comments add` writes
+      return sub !== undefined && sub !== 'add' && sub !== 'delete' && sub !== 'edit'
+    case 'kv':
+      return sub === 'get' || sub === 'list'
+    case 'events':
+      return sub === 'tail' && !args.includes('--follow')
+    default:
+      return false
+  }
+}
+
+/** throws a ReadOnlyError unless the invocation only reads */
+export function assertReadOnly(args: readonly string[]): void {
+  if (!isReadOnlyArgs(args)) throw new ReadOnlyError([...args])
+}
+
 /** the narrow set of beads operations the board is allowed to perform */
 export class BeadsClient {
   readonly repo: string
@@ -445,9 +492,13 @@ export class BeadsClient {
   private readonly runner: Runner
   private readonly follower: Follower
 
-  constructor(repo: string, runner?: Runner, options: { actor?: string; follower?: Follower } = {}) {
+  /** prototype mode: every bd call that is not on the read allowlist is refused before it spawns */
+  readonly readOnly: boolean
+
+  constructor(repo: string, runner?: Runner, options: { actor?: string; follower?: Follower; readOnly?: boolean } = {}) {
     this.repo = repo
     this.actor = options.actor
+    this.readOnly = options.readOnly ?? false
     this.runner = runner ?? nodeRunner(repo, options.actor)
     this.follower = options.follower ?? nodeFollower(repo)
   }
@@ -460,6 +511,7 @@ export class BeadsClient {
 
   /** runs one allowlisted command and returns stdout, turning a failure into a BdError */
   async run(args: string[]): Promise<string> {
+    if (this.readOnly) assertReadOnly(args)
     const result = await this.runner(args)
     if (result.code !== 0) {
       const message = result.stderr.trim() || result.stdout.trim() || 'bd command failed'
