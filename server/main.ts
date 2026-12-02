@@ -25,6 +25,8 @@ export interface Options {
   agentsview: string | null | undefined
   config?: string
   open: boolean
+  /** prototype mode: bd reads only, and the running board's state file is left alone */
+  readOnly: boolean
 }
 
 /** parses `beadside [--repo <path>] [--port <n>] [--config <path>] [--agentsview <url>|--no-agentsview] [--no-open]` */
@@ -38,6 +40,7 @@ export function parseOptions(argv: string[]): Options {
       'agentsview': { type: 'string' },
       'no-agentsview': { type: 'boolean' },
       'no-open': { type: 'boolean' },
+      'read-only': { type: 'boolean' },
     },
     allowPositionals: false,
   })
@@ -60,6 +63,7 @@ export function parseOptions(argv: string[]): Options {
     agentsview,
     config: values.config,
     open: !values['no-open'],
+    readOnly: values['read-only'] === true,
   }
 }
 
@@ -311,7 +315,7 @@ async function main(): Promise<void> {
     options.agentsview !== undefined ? options.agentsview : config.agentsview
   const human = resolveHuman(config, options.repo)
 
-  const client = new BeadsClient(options.repo, undefined, { actor: human.id })
+  const client = new BeadsClient(options.repo, undefined, { actor: human.id, readOnly: options.readOnly })
   let name = basename(options.repo)
   try {
     const issues = await client.issues()
@@ -344,11 +348,16 @@ async function main(): Promise<void> {
 
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, (info) => {
     const url = `http://127.0.0.1:${info.port}/`
-    console.log(`beadside: ${name} (${options.repo}), writing as ${human.id}`)
+    console.log(
+      options.readOnly
+        ? `beadside prototype: ${name} (${options.repo}), read-only, every bd write is refused`
+        : `beadside: ${name} (${options.repo}), writing as ${human.id}`,
+    )
     console.log(`open: ${url}`)
     if (agentsview) console.log(`agentsview: ${agentsview}`)
     console.log('press Ctrl-C or run `beadside stop` to stop')
-    writeState({ pid: process.pid, port: info.port, url, repo: options.repo })
+    // the state file is keyed by repo: a prototype over the same repo would replace the real board's
+    if (!options.readOnly) writeState({ pid: process.pid, port: info.port, url, repo: options.repo })
     if (options.open) {
       openBrowser(url)
     }
@@ -358,7 +367,7 @@ async function main(): Promise<void> {
   process.on('exit', () => board.close())
   const stop = () => {
     board.close()
-    clearState(options.repo, process.pid)
+    if (!options.readOnly) clearState(options.repo, process.pid)
     server.close(() => process.exit(0))
     // open /api/events streams and keep-alive sockets hold close() open forever; drop them
     if ('closeAllConnections' in server) server.closeAllConnections()

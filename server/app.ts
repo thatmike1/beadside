@@ -1,7 +1,8 @@
 // the http surface described in docs/api.md. every route maps to one fixed bd
 // argument shape; the client never gets to name a command or a flag.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
+import { Readable } from 'node:stream'
 import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute } from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -27,6 +28,8 @@ import {
 import { notesFor, sessionsFor } from './joins'
 import { LiveFeed, type LiveFeedOptions, type LiveState } from './live'
 import { noteRead } from './note-read'
+import { allowedPicture, PICTURE_TYPES, pictureRoots } from './pictures'
+import { buildDetail, buildWall, PictureIndex, type WallBead } from './wall'
 import { DEFAULT_LIMIT, SCOPES, searchIssues, type SearchScope } from './search'
 import {
   assertVerdict,
@@ -296,7 +299,8 @@ export function createBoard(config: AppConfig): Board {
   const settleTried = new Map<string, number>()
   const settleUnfinished = (corpus: IssueWithComments[]) => {
     const tries = boardConfig.tryIt
-    if (!tries) return
+    // finishing a half-landed verdict is a write; a read-only board leaves it to the real one
+    if (!tries || client.readOnly) return
     for (const { issue } of corpus) {
       if (!unfinishedWorks(issue, tries.label, tries.key)) continue
       if (Date.now() - (settleTried.get(issue.id) ?? 0) < SETTLE_RETRY_MS) continue
@@ -689,6 +693,43 @@ export function createBoard(config: AppConfig): Board {
       return readInboxState(await client.kvList(KV_PREFIX), day, device)
     }, false)
     return c.json(stored)
+  })
+
+  // prototype reads. the wall is every bead as one light record, built once per export
+  const pictures = new PictureIndex(pictureRoots(repo.path), boardConfig)
+  let wallOf: { corpus: IssueWithComments[]; beads: WallBead[] } | null = null
+  app.get('/api/wall', async (c) => {
+    const corpus = await loadCorpus(listAge())
+    if (wallOf?.corpus !== corpus) wallOf = { corpus, beads: buildWall(corpus, { human, config: boardConfig, pictures }) }
+    // replies already opened on the real board; a read, and the wall still works without it
+    const seen: Record<string, string> = {}
+    try {
+      const stored = await client.kvList(`${KV_PREFIX}seen.`)
+      for (const [key, at] of Object.entries(stored)) {
+        const id = key.slice(key.lastIndexOf('.', key.lastIndexOf('-')) + 1)
+        if (!seen[id] || at > seen[id]) seen[id] = at
+      }
+    } catch {}
+    return c.json({ beads: wallOf.beads, seen, fetchedAt: new Date().toISOString() })
+  })
+
+  // one bead in full, out of the same export: opening a bead spawns no bd
+  app.get('/api/bead/:id', async (c) => {
+    const id = assertId(c.req.param('id'))
+    const found = buildDetail(id, await loadCorpus(searchAge()), { human, config: boardConfig, pictures })
+    if (!found) throw new BdError(`issue not found: ${id}`, 404)
+    return c.json(found)
+  })
+
+  // a picture a bead points at. `allowedPicture` is the whole rule: an image extension and a real
+  // path under the picture roots, whatever the query says
+  app.get('/api/pic', (c) => {
+    const real = allowedPicture(c.req.query('p'), pictures.allowed)
+    if (!real) return c.json({ error: 'not a picture this board may show' }, 404)
+    const type = PICTURE_TYPES[extname(real).toLowerCase()] ?? 'application/octet-stream'
+    return new Response(Readable.toWeb(createReadStream(real)) as ReadableStream, {
+      headers: { 'Content-Type': type, 'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff' },
+    })
   })
 
   app.all('/api/*', (c) => c.json({ error: 'not found' }, 404))

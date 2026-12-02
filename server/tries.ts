@@ -84,7 +84,8 @@ function parseKitItem(value: unknown): KitItem | null {
       return text ? { type: 'copy', label: label ?? text, text } : null
     }
     case 'link': {
-      const href = str(r['href'])
+      // agents write the address as `href` or `url`
+      const href = str(r['href']) ?? str(r['url'])
       return href ? { type: 'link', label: label ?? href, href } : null
     }
     case 'path': {

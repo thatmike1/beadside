@@ -437,6 +437,39 @@ function parseJson<T>(raw: string, what: string): T {
   }
 }
 
+/** what a refused write says, in the ui's toast and in the logs */
+export const READ_ONLY_REFUSAL = 'prototype: not saved'
+
+// the bd invocations a read-only client may run, by their leading words. anything not listed is
+// refused, so a new write verb is refused by default instead of slipping through a denylist
+const READ_ONLY_COMMANDS: readonly (readonly string[])[] = [
+  ['export'],
+  ['show'],
+  ['history'],
+  ['kv', 'list'],
+  ['events', 'tail'],
+]
+
+/**
+ * whether a read-only client may run these arguments. `comments <id> --json` reads a thread and
+ * `comments add` writes one, so comments is allowed only when no argument before `--` is `add`
+ */
+export function readOnlyAllows(args: readonly string[]): boolean {
+  if (args[0] === 'comments') {
+    const end = args.indexOf('--')
+    const words = end === -1 ? args : args.slice(0, end)
+    return words.length >= 2 && !words.slice(1).some((word) => word === 'add' || word === 'edit' || word === 'delete' || word === 'rm')
+  }
+  return READ_ONLY_COMMANDS.some((command) => command.every((word, i) => args[i] === word))
+}
+
+/** throws before anything is spawned unless the arguments are a read */
+export function assertReadOnly(args: readonly string[]): void {
+  if (readOnlyAllows(args)) return
+  const verb = args.slice(0, args[0] === 'kv' || args[0] === 'comments' || args[0] === 'events' ? 2 : 1).join(' ')
+  throw new BdError(`${READ_ONLY_REFUSAL}. this board is read-only, bd ${verb} was refused before it ran`, 403)
+}
+
 /** the narrow set of beads operations the board is allowed to perform */
 export class BeadsClient {
   readonly repo: string
@@ -445,10 +478,21 @@ export class BeadsClient {
   private readonly runner: Runner
   private readonly follower: Follower
 
-  constructor(repo: string, runner?: Runner, options: { actor?: string; follower?: Follower } = {}) {
+  /** true in prototype mode: every bd invocation that is not a read is refused before it spawns */
+  readonly readOnly: boolean
+
+  constructor(repo: string, runner?: Runner, options: { actor?: string; follower?: Follower; readOnly?: boolean } = {}) {
     this.repo = repo
     this.actor = options.actor
-    this.runner = runner ?? nodeRunner(repo, options.actor)
+    this.readOnly = options.readOnly === true
+    const spawnBd = runner ?? nodeRunner(repo, options.actor)
+    // the guard wraps the runner itself, so no method of this class can reach bd around it
+    this.runner = this.readOnly
+      ? async (args) => {
+          assertReadOnly(args)
+          return spawnBd(args)
+        }
+      : spawnBd
     this.follower = options.follower ?? nodeFollower(repo)
   }
 
