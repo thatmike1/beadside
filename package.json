@@ -5,17 +5,13 @@
   "license": "MIT",
   "repository": "https://github.com/thatmike1/beadside",
   "type": "module",
-  "bin": {
-    "beadside": "./bin/beadside.mjs",
-    "bd-board": "./bin/bd-board.mjs"
-  },
   "scripts": {
+    "proto": "pnpm run build && tsx server/main.ts --port 4441",
     "dev": "concurrently -n server,ui -c blue,magenta \"pnpm run dev:server\" \"pnpm run dev:ui\"",
-    "dev:server": "tsx watch server/main.ts --port 1338 --no-open",
+    "dev:server": "tsx watch server/main.ts --port 4441",
     "dev:ui": "vite --config ui/vite.config.ts",
-    "mock": "tsx scripts/mock-api.mjs",
     "build": "vite build --config ui/vite.config.ts",
-    "start": "tsx server/main.ts",
+    "start": "tsx server/main.ts --port 4441",
     "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p ui/tsconfig.json --noEmit",
     "test": "vitest run"
   },
@@ -23,7 +19,6 @@
     "@hono/node-server": "^2.1.1",
     "@tanstack/react-query": "^5.102.8",
     "hono": "^4.13.7",
-    "qrcode-generator": "1.4.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-markdown": "^10.1.0",

@@ -133,6 +133,45 @@ function assertText(text: unknown, what: string): string {
   return trimmed
 }
 
+/** what a read-only client answers a write with; the ui shows it as it is */
+export const READ_ONLY_MESSAGE = 'prototype: not saved'
+
+/** thrown instead of spawning when a read-only client is asked to run anything that is not a known read */
+export class ReadOnlyError extends BdError {
+  /** the bd subcommand that was refused, for the log */
+  readonly refused: string
+  constructor(refused: string) {
+    super(READ_ONLY_MESSAGE, 403)
+    this.name = 'ReadOnlyError'
+    this.refused = refused
+  }
+}
+
+const isJsonFlags = (rest: string[], allowed: readonly string[]): boolean =>
+  rest.length > 0 && rest[0] === '--json' && rest.every((flag) => allowed.includes(flag)) && new Set(rest).size === rest.length
+
+/**
+ * whether an argument list is one of the exact read shapes the board uses. an allowlist, not a
+ * list of writes: create, q, update, close, reopen, delete, comments add, label, defer, undefer,
+ * dep, kv set, sync, import and whatever bd grows next are all refused by not being named here.
+ */
+export function isReadCommand(args: readonly string[]): boolean {
+  const [head, ...rest] = args
+  if (head === 'export') return rest.length === 0
+  if (head === 'show') return ID_PATTERN.test(rest[0] ?? '') && isJsonFlags(rest.slice(1), ['--json', '--include-comments'])
+  // `comments <id> --json` lists; `comments add` writes, and `add` is refused here because a flag must follow the id
+  if (head === 'comments') return rest[0] !== 'add' && ID_PATTERN.test(rest[0] ?? '') && isJsonFlags(rest.slice(1), ['--json'])
+  if (head === 'history') return ID_PATTERN.test(rest[0] ?? '') && rest.length === 3 && rest[1] === '--events' && rest[2] === '--json'
+  if (head === 'kv') return rest.length === 2 && rest[0] === 'list' && rest[1] === '--json'
+  if (head === 'events') return rest.length === 3 && rest[0] === 'tail' && rest[1] === '--since' && /^\d+$/.test(rest[2] ?? '')
+  return false
+}
+
+/** throws ReadOnlyError unless the arguments are a known read; call it before anything spawns */
+export function assertReadCommand(args: readonly string[]): void {
+  if (!isReadCommand(args)) throw new ReadOnlyError(args.slice(0, 2).join(' ') || '(empty)')
+}
+
 /** the program and leading arguments that run `bd`; `prefix` carries the script when `file` is node */
 export interface BdCommand {
   file: string
@@ -220,14 +259,25 @@ export function resolveBd(
  * spawns the real `bd` binary in the repo, never through a shell. `actor` pins BEADS_ACTOR so
  * a board started from inside an agent session still writes its audit trail as the human.
  */
-export function nodeRunner(repo: string, actor?: string, bd: BdCommand = resolveBd()): Runner {
+export function nodeRunner(repo: string, actor?: string, bd: BdCommand = resolveBd(), readOnly = false): Runner {
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' }
   if (actor) env['BEADS_ACTOR'] = actor
+  // a read-only board also leaves the tracked jsonl export alone
+  if (readOnly) env['BD_EXPORT_AUTO'] = 'false'
   return (args) =>
     new Promise((resolve, reject) => {
+      if (readOnly) {
+        // second look at the spawn itself, so a caller that skipped BeadsClient.run is refused too
+        try {
+          assertReadCommand(args)
+        } catch (error) {
+          return reject(error)
+        }
+      }
       execFile(
         bd.file,
-        [...bd.prefix, ...args],
+        // bd's own `--readonly` blocks write operations inside bd: the third and last line
+        [...bd.prefix, ...(readOnly ? ['--readonly'] : []), ...args],
         // windowsHide keeps a board with no console (bd-board start) from flashing a window per call
         { cwd: repo, timeout: RUN_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024, env, windowsHide: true },
         (error, stdout, stderr) => {
@@ -442,14 +492,27 @@ export class BeadsClient {
   readonly repo: string
   /** stored as the author of every comment this client writes; unset leaves bd's own default */
   readonly actor: string | undefined
+  /** prototype mode: every write is refused before bd is spawned */
+  readonly readOnly: boolean
+  /** writes refused so far, newest last, so a run can show the guard working */
+  readonly refusals: { at: string; command: string }[] = []
   private readonly runner: Runner
   private readonly follower: Follower
 
-  constructor(repo: string, runner?: Runner, options: { actor?: string; follower?: Follower } = {}) {
+  constructor(repo: string, runner?: Runner, options: { actor?: string; follower?: Follower; readOnly?: boolean } = {}) {
     this.repo = repo
     this.actor = options.actor
-    this.runner = runner ?? nodeRunner(repo, options.actor)
+    this.readOnly = options.readOnly ?? false
+    this.runner = runner ?? nodeRunner(repo, options.actor, undefined, this.readOnly)
     this.follower = options.follower ?? nodeFollower(repo)
+  }
+
+  /** first line of every method that changes the ledger: a read-only client stops here, before any bd */
+  private refuseWrite(command: string): void {
+    if (!this.readOnly) return
+    this.refusals.push({ at: new Date().toISOString(), command })
+    if (this.refusals.length > 200) this.refusals.shift()
+    throw new ReadOnlyError(command)
   }
 
   /** follows the events journal from a checkpoint; the only bd the board runs on a timer */
@@ -460,6 +523,8 @@ export class BeadsClient {
 
   /** runs one allowlisted command and returns stdout, turning a failure into a BdError */
   async run(args: string[]): Promise<string> {
+    // the one gate every bd call of this client passes: in read-only mode only known reads go on
+    if (this.readOnly && !isReadCommand(args)) this.refuseWrite(args.slice(0, 2).join(' ') || '(empty)')
     const result = await this.runner(args)
     if (result.code !== 0) {
       const message = result.stderr.trim() || result.stdout.trim() || 'bd command failed'
@@ -563,6 +628,7 @@ export class BeadsClient {
     text: string,
     options: { addLabel?: string | null; clearLabels?: string[]; metadata?: { key: string; value: Record<string, unknown> } } = {},
   ): Promise<void> {
+    this.refuseWrite('comments add')
     assertId(id)
     const body = assertText(text, 'comment text')
     const metadata = options.metadata ? metadataFlag(options.metadata.key, options.metadata.value) : null
@@ -583,6 +649,7 @@ export class BeadsClient {
 
   /** moves the issue with the semantic bd command for that transition */
   async setStatus(id: string, status: Status, reason?: string, until?: string): Promise<Issue> {
+    this.refuseWrite('status')
     assertId(id)
     if (!STATUSES.includes(status)) throw new BdError(`unsupported status: ${status}`)
     if (reason !== undefined && typeof reason !== 'string') throw new BdError('reason must be a string')
@@ -616,6 +683,7 @@ export class BeadsClient {
 
   /** `bd update <id> --priority <n>`, 0 highest */
   async setPriority(id: string, priority: number): Promise<Issue> {
+    this.refuseWrite('update --priority')
     assertId(id)
     if (!Number.isInteger(priority) || priority < 0 || priority > 4) {
       throw new BdError('priority must be an integer between 0 and 4')
@@ -626,6 +694,7 @@ export class BeadsClient {
 
   /** one `bd update` carrying every add and remove */
   async setLabels(id: string, add: string[] = [], remove: string[] = []): Promise<Issue> {
+    this.refuseWrite('update labels')
     assertId(id)
     const toAdd = [...new Set(add)].map(assertLabel)
     const toRemove = [...new Set(remove)].map(assertLabel).filter((label) => !toAdd.includes(label))
@@ -643,6 +712,7 @@ export class BeadsClient {
    * `updated_at` so the bead leaves the stale filter and leaves a trace of why it moved
    */
   async keep(id: string, now = new Date()): Promise<Issue> {
+    this.refuseWrite('update --set-metadata')
     assertId(id)
     await this.run(['update', id, '--set-metadata', `kept_at=${localDay(now)}`])
     return this.issue(id)
@@ -654,6 +724,7 @@ export class BeadsClient {
    */
   /** labels and one metadata key in a single `bd update`, so a retry never lands half of it */
   async amend(id: string, change: { add?: string[]; remove?: string[]; metadata?: { key: string; value: Record<string, unknown> } }): Promise<void> {
+    this.refuseWrite('update')
     assertId(id)
     const add = [...new Set(change.add ?? [])].map(assertLabel)
     const remove = [...new Set(change.remove ?? [])].map(assertLabel).filter((label) => !add.includes(label))
@@ -666,12 +737,14 @@ export class BeadsClient {
     await this.run(args)
   }
   async setMetadata(id: string, key: string, value: Record<string, unknown>): Promise<void> {
+    this.refuseWrite('update --metadata')
     assertId(id)
     await this.run(['update', id, metadataFlag(key, value)])
   }
 
   /** `bd update <id> --due=<when>`; bd reads +1w, next monday, a date or an ISO timestamp */
   async setDue(id: string, due: string): Promise<Issue> {
+    this.refuseWrite('update --due')
     assertId(id)
     // `--flag=value` form so a value can never be read as a flag of its own
     await this.run(['update', id, `--due=${assertWhen(due, 'due')}`])
@@ -695,6 +768,7 @@ export class BeadsClient {
 
   /** `bd kv set -- <key> <value>`, the key held to the board's namespace */
   async kvSet(key: string, value: string): Promise<void> {
+    this.refuseWrite('kv set')
     assertKvKey(key)
     if (typeof value !== 'string' || !value || value.length > MAX_KV_VALUE) throw new BdError('invalid kv value')
     // `--` so a value can never be read as a flag
@@ -703,6 +777,7 @@ export class BeadsClient {
 
   /** quick capture through `bd q`, which prints the new id and nothing else */
   async create(title: string, labels: string[] = []): Promise<Issue> {
+    this.refuseWrite('q')
     const clean = assertText(title, 'title')
     const wanted = [...new Set(labels)].map(assertLabel)
     const args = ['q']
@@ -715,6 +790,7 @@ export class BeadsClient {
 
   /** removes a bead outright with `bd delete --force`; the app limits this to beads it created itself */
   async remove(id: string): Promise<void> {
+    this.refuseWrite('delete')
     await this.run(['delete', assertId(id), '--force'])
   }
 }
