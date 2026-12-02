@@ -15,8 +15,15 @@
 - **Ready to try** is a green mark in the masthead ("27 ready to try") that opens `#/try`. That view lists every try-it bead on the left and shows one on the right: its check kit, steps you can tick, its pictures, and Works / Still broken / Couldn't check / Skip. Keys: 1, 2, 3, s, j, k. A verdict moves on to the next one. On the strands, try-it beads are green diamonds just right of the knot, apart from what waits on you.
 - **What moved** gives each entry a home icon, its headline as the main line, then home and title in quieter text. The time and who said it sit on the right, with a tag for done, your call, reply, ready to try, talk or in progress. Rules separate entries, no hover needed.
 - **Thoughts** come in two columns: "In your words" and "Written down by an agent", each with its own icon. The rule: an `agent:*` author means an agent filed it. ChatGPT captures count as yours, since he dictated them. No author means typed by you. For the shared git names on older beads (plain git user names, which agents also used), an empty description means typed by you, and a written one counts as likely an agent. Comment authors were not used: some agent reports are stored as `human:mike`. No open thought carries `quick-capture` today.
-- **Pressables** (tabs, the toggle, Show all, verdicts, chips, Send, Close) have a hard 2-3px shadow. Hover lifts them 1px, a press sinks them into the shadow, and a toggle that is on stays sunk. Under reduced motion only the shadow changes. Rows and text blocks have no card look; the reader's latest update is now a passage with a rule, not a card.
+- **Pressables** (tabs, the toggle, Show all, verdicts, chips, Send, Close) have a hard 2-3px shadow. A press moves the control into its shadow; hover only tints the face. The current page and a toggle that is on are filled and stay raised on a pale shadow, so they keep the size of their neighbours and never look pressed. The shadow is its own layer that stays still while the control moves, so only transforms animate. Under reduced motion the shadow just goes while pressed. Rows and text blocks have no card look; the reader's latest update is a passage with a rule, not a card.
 - **Fonts** are self-hosted with `@fontsource-variable`. There are no CDN links left.
+
+## Round 2.1 (after Mike tried it)
+
+- **Masthead:** the wordmark is gone; the front page tab is labelled "beadside". Tabs come first, counts lead ("39 Thoughts", "27 ready to try"), every control is 38px tall on whole pixels, and the search box shares their border and corner without a shadow.
+- **Front page, wide:** from 1880px of view width the page fits the screen. The strands or What moved scroll inside their column, and each lane fills the same height with as many whole rows as fit, Show all at its foot. Narrower, the three lanes share one height with five rows each.
+- **Pictures:** home and time sit on one line above each picture, so pictures line up across a row.
+- **Reader:** the order is latest update, What it is (open, long ones clamped with a fade and "Show all of it"), pictures, asks, the note box, then earlier updates. Anything that opens has a chevron and says how many more words it holds, and grows open instead of jumping.
 
 ## Cut
 
@@ -36,7 +43,6 @@ Then open http://127.0.0.1:4445/ . `pnpm run proto:server` skips the build.
 
 ## Next
 
-- Decide whether the ultrawide keeps the empty space under the wall, or shows What moved there whenever Strands is on.
 - Let `.beadside.json` name a home's icon, since the keyword rules are a guess.
 - Store run-through verdicts for real, and mark a reply as seen when it is opened.
 - Dark mode.

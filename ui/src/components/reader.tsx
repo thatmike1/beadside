@@ -1,6 +1,8 @@
-// the open bead: its latest state first, then pictures, what it asks of you, a note box, and the
-// rest of its story folded below
-import { useEffect, useRef, useState } from 'react'
+// the open bead: its latest state first, then what it is, its pictures, what it asks of you, a
+// note box, and the rest of its story below. anything that opens says so with a chevron and how
+// much more there is, and grows open instead of jumping
+import { ChevronDown } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { pictureUrl, useDetail, write, type WriteResult } from '../api'
 import type { BeadDetail, CommentView, LinkView } from '../board-types'
 import { ago, fullDate, plural } from '../format'
@@ -125,10 +127,19 @@ function ReaderBody({
           ) : (
             <>
               <p className="now-who">No updates yet</p>
-              <p className="now-headline">{summary.lead || 'The bead has no description either.'}</p>
+              {!detail.description && <p className="now-headline">The bead has no description either.</p>}
             </>
           )}
         </section>
+
+        {detail.description && (
+          <section className="what">
+            <h2>What it is</h2>
+            <Clamp>
+              <MarkdownText text={detail.description} refs={detail.refs} onPicture={showPicture} />
+            </Clamp>
+          </section>
+        )}
 
         <div className="pics-inline">
           <PictureBlock detail={detail} onPicture={showPicture} />
@@ -139,13 +150,8 @@ function ReaderBody({
 
         <NoteBox detail={detail} />
 
-        {detail.description && (
-          <Fold title="What it is" initiallyOpen={!latest} long={detail.description.length > 900}>
-            <MarkdownText text={detail.description} refs={detail.refs} onPicture={showPicture} />
-          </Fold>
-        )}
         {(detail.notes || detail.design || detail.acceptance) && (
-          <Fold title="Notes, design and acceptance" initiallyOpen={false} long={false}>
+          <Fold title="Notes, design and acceptance">
             {detail.notes && <MarkdownText text={detail.notes} refs={detail.refs} onPicture={showPicture} />}
             {detail.design && <MarkdownText text={detail.design} refs={detail.refs} onPicture={showPicture} />}
             {detail.acceptance && <MarkdownText text={detail.acceptance} refs={detail.refs} onPicture={showPicture} />}
@@ -155,7 +161,9 @@ function ReaderBody({
         {earlier.length > 0 && (
           <section className="history">
             <h2>Earlier updates</h2>
-            <p className="takeaway">{plural(earlier.length, 'update')} before the latest, newest first</p>
+            <p className="takeaway">
+              {plural(earlier.length, 'update')} before the latest, newest first. The ones with a chevron open.
+            </p>
             {earlier.map((comment) => (
               <EarlierComment key={comment.id} comment={comment} detail={detail} onPicture={showPicture} />
             ))}
@@ -249,9 +257,13 @@ function Latest({ comment, detail, onPicture }: { comment: CommentView; detail: 
       <p className="now-headline">{comment.headline}</p>
       {comment.rest && (
         <>
-          {open && <MarkdownText className="now-rest" text={comment.rest} refs={detail.refs} onPicture={onPicture} />}
-          <button type="button" className="link" onClick={() => setOpen(!open)}>
+          <Reveal open={open}>
+            <MarkdownText className="now-rest" text={comment.rest} refs={detail.refs} onPicture={onPicture} />
+          </Reveal>
+          <button type="button" className="expander" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <Chevron open={open} />
             {open ? 'Fold the update' : 'Read the whole update'}
+            {!open && <span className="expander-size">{moreWords(comment.rest)}</span>}
           </button>
         </>
       )}
@@ -261,38 +273,109 @@ function Latest({ comment, detail, onPicture }: { comment: CommentView; detail: 
 
 function EarlierComment({ comment, detail, onPicture }: { comment: CommentView; detail: BeadDetail; onPicture: (key: string) => void }) {
   const [open, setOpen] = useState(false)
+  const opens = Boolean(comment.rest)
   return (
-    <article className={`earlier who-${comment.who}`}>
-      <button type="button" className="earlier-head" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!comment.rest}>
-        <span className="earlier-who">
-          {comment.who === 'mike' ? 'You' : comment.name} <span title={fullDate(comment.at)}>{ago(comment.at)}</span>
+    <article className={`earlier who-${comment.who} ${opens ? 'opens' : ''} ${open ? 'open' : ''}`}>
+      <button type="button" className="earlier-head" onClick={() => setOpen(!open)} aria-expanded={opens ? open : undefined} disabled={!opens}>
+        <span className="earlier-text">
+          <span className="earlier-who">
+            {comment.who === 'mike' ? 'You' : comment.name} <span title={fullDate(comment.at)}>{ago(comment.at)}</span>
+            {opens && <span className="earlier-size">{moreWords(comment.rest!)}</span>}
+          </span>
+          <span className="earlier-headline">{comment.headline}</span>
         </span>
-        <span className="earlier-headline">{comment.headline}</span>
+        {opens && <Chevron open={open} />}
       </button>
-      {open && comment.rest && <MarkdownText className="earlier-rest" text={comment.rest} refs={detail.refs} onPicture={onPicture} />}
+      {opens && (
+        <Reveal open={open}>
+          <MarkdownText className="earlier-rest" text={comment.rest!} refs={detail.refs} onPicture={onPicture} />
+        </Reveal>
+      )}
     </article>
   )
 }
 
-function Fold({ title, initiallyOpen, long, children }: { title: string; initiallyOpen: boolean; long: boolean; children: React.ReactNode }) {
-  const [open, setOpen] = useState(initiallyOpen)
-  const [full, setFull] = useState(!long)
+function moreWords(text: string): string {
+  const words = text.trim().split(/\s+/).length
+  return `${words} more ${words === 1 ? 'word' : 'words'}`
+}
+
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <span className={`chev ${open ? 'open' : ''}`} aria-hidden="true">
+      <ChevronDown size={15} strokeWidth={2.5} />
+    </span>
+  )
+}
+
+/** grows open from nothing: the grid row goes from 0fr to 1fr, so no height is measured. closed
+ * content stays in the page but out of reach (inert) */
+function Reveal({ open, children }: { open: boolean; children: React.ReactNode }) {
+  return (
+    <div className={`reveal ${open ? 'open' : ''}`} inert={!open || undefined}>
+      <div className="reveal-inner">{children}</div>
+    </div>
+  )
+}
+
+const CLAMP_PX = 260
+
+/** a long text shows its first part with a fade, then grows to its full height on request */
+function Clamp({ children }: { children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [long, setLong] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [height, setHeight] = useState<string>(`${CLAMP_PX}px`)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el) setLong(el.scrollHeight > CLAMP_PX + 80)
+  }, [children])
+  const toggle = () => {
+    const el = box.current
+    if (!el) return
+    if (!open) {
+      setHeight(`${el.scrollHeight}px`)
+      setOpen(true)
+    } else {
+      // from its real height back down, so the close animates too
+      setHeight(`${el.scrollHeight}px`)
+      requestAnimationFrame(() => requestAnimationFrame(() => setHeight(`${CLAMP_PX}px`)))
+      setOpen(false)
+    }
+  }
+  return (
+    <div className={`clamp ${long ? 'long' : ''} ${open ? 'open' : ''}`}>
+      <div
+        className="clamp-body"
+        ref={box}
+        style={long ? { maxHeight: height } : undefined}
+        onTransitionEnd={(e) => {
+          if (e.target === box.current && open) setHeight('none')
+        }}
+      >
+        {children}
+      </div>
+      {long && (
+        <button type="button" className="expander" aria-expanded={open} onClick={toggle}>
+          <Chevron open={open} />
+          {open ? 'Show less' : 'Show all of it'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function Fold({ title, children }: { title: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
   return (
     <section className={`fold ${open ? 'open' : ''}`}>
       <button type="button" className="fold-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <h2>{title}</h2>
-        <span className="fold-hint">{open ? 'hide' : 'show'}</span>
+        <Chevron open={open} />
       </button>
-      {open && (
-        <div className={`fold-body ${full ? '' : 'clamped'}`}>
-          {children}
-          {!full && (
-            <button type="button" className="link unclamp" onClick={() => setFull(true)}>
-              Show all of it
-            </button>
-          )}
-        </div>
-      )}
+      <Reveal open={open}>
+        <div className="fold-body">{children}</div>
+      </Reveal>
     </section>
   )
 }
