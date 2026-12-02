@@ -1644,8 +1644,7 @@ code,
   background: var(--hover);
 }
 .entry.selected {
-  background: #fff;
-  box-shadow: inset 3px 0 0 var(--ink);
+  background: color-mix(in srgb, var(--ink) 8%, #fff);
 }
 .entry-text {
   display: flex;
@@ -2109,8 +2108,7 @@ button.sb[aria-current='true'] {
   background: var(--hover);
 }
 .run-item.on {
-  background: #fff;
-  box-shadow: inset 3px 0 0 var(--try);
+  background: color-mix(in srgb, var(--try) 16%, #fff);
   font-weight: 620;
 }
 .run-item-title {
@@ -2301,8 +2299,7 @@ button.sb[aria-current='true'] {
   background: none;
   box-shadow: none;
   border-radius: 0;
-  padding: 2px 0 2px 20px;
-  border-left: 3px solid var(--ink);
+  padding: 2px 0;
 }
 .reader .crumbs {
   align-items: center;
