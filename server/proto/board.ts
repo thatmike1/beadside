@@ -81,7 +81,7 @@ const CAPTURE_AGENTS: Record<string, string> = { 'agent:chatgpt': 'ChatGPT', 'ag
 /**
  * who filed a bead. `agent:*` authors are certain; captures through ChatGPT are Mike's own words.
  * a missing author is a bead typed into a capture box. the bare git names on older beads
- * (michal.psencik, thatmike1) were shared by Mike and agents alike, so there the text decides:
+ * (a plain git user name) were shared by Mike and agents alike, so there the text decides:
  * Mike's own typed beads carry no description, agents always write one
  */
 export function filedByOf(issue: Pick<Issue, 'created_by' | 'description'>, human: HumanIdentity): FiledBy {

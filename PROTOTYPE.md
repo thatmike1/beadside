@@ -1,29 +1,30 @@
-# Prototype B: the front page
+# Prototype E: round 2
 
-**The idea.** Beadside opens on one page that answers three questions in order: what waits on you, what moved, and where everything lives. Every bead is shown by its live state (the headline of its newest comment, the sentence agents already write for you), not by its title alone, so you can skim the backlog without opening anything.
+**The idea.** B's calm front page stays the base. What waits on you is three lanes. Beside them, one column switches between the strands (everything open, one thread per home) and What moved (this week's motion). Ready to try leaves the wall: it has a quiet mark in the masthead and a run-through view for clearing the pile in one sitting.
 
-## What it shows and what it hides
+## What came from where
 
-- **A one-line statement** on top: "9 calls and 11 replies wait on you", the counts in their lane colours, the quieter counts under it.
-- **The wall**: pastel lanes edge to edge, colour meaning "this wants you". Decide (`needs-mike` and open asks) and Replies (an agent answered your note, minus the ones your boards already marked seen in `bd kv`) are loud. Ready to try and Talk first sit beside them, a shade quieter, as the contract asks. Each lane shows 7, then "Show all".
-- **Moved lately**: the newest update on each bead in the last five days, by day, in the agent's own words, your own notes left out.
-- **Homes**: the 25 epics in their money lanes (income, job-hunt, infra, fun, life), each with its open count, its latest headline, how many want you, and small pictures. A home page splits its beads into Wants you, Being worked on, Open, When you have a minute, Parked, and Done this month (folded), with a picture grid beside them. Any bead with children opens as a home.
-- **Search** is the masthead: press `/` or just start typing anywhere. Results come back as two columns, Open and Done, with the matched words marked and where they matched ("in a comment by Claude, 16 Nov"). It uses the same ranking as `beadside search`.
-- **The reader** slides in from the right (beside the page on the ultrawide, over it at 1440): latest update first and big, pictures, the ask or the try-it checklist with its verdict buttons, the note box, then "What it is" and earlier updates folded to their headlines.
+- **B (base):** the pastel palette, spacing, search, the reader, home pages, the Pictures tab, the read-only server and its guard.
+- **D:** the strands, now in B's right column. They are grouped by money lane and drawn one per home. Unparented beads form one strand at the end, so B's "elsewhere" lane and the homes grid are gone, and a home's name opens its page. The Strands / What moved toggle follows D's moves/pictures toggle. What moved starts from D's feed: day groups, clock times for today and yesterday.
+- **C:** an icon and a colour per home. C actually used the money-lane glyph, so these are new. Each home's colour sits inside its lane's hue, so the double taxonomy still reads, and the icon tells homes apart within a lane. They appear on strands, rows, moved entries, pictures, the reader and home pages.
+- **A:** Parkinsans, used for headings, counts and every pressable control. Body text stays Figtree: at 13-15px, Parkinsans runs wide and heavy in two-line state text.
 
-Hidden: priority numbers, issue types, label chips (labels are one line of small print in the reader), status and priority controls, the stale filter and keep, due re-dating, sessions from AgentsView, memory lines, the comment-order and font toggles, dark mode.
+## What changed from B
 
-## Pictures
+- **The wall** is Decide (with asks and any quick jobs), Replies and Talk first, five rows each, then "Show all".
+- **Ready to try** is a green mark in the masthead ("27 ready to try") that opens `#/try`. That view lists every try-it bead on the left and shows one on the right: its check kit, steps you can tick, its pictures, and Works / Still broken / Couldn't check / Skip. Keys: 1, 2, 3, s, j, k. A verdict moves on to the next one. On the strands, try-it beads are green diamonds just right of the knot, apart from what waits on you.
+- **What moved** gives each entry a home icon, its headline as the main line, then home and title in quieter text. The time and who said it sit on the right, with a tag for done, your call, reply, ready to try, talk or in progress. Rules separate entries, no hover needed.
+- **Thoughts** come in two columns: "In your words" and "Written down by an agent", each with its own icon. The rule: an `agent:*` author means an agent filed it. ChatGPT captures count as yours, since he dictated them. No author means typed by you. For the shared git names on older beads (plain git user names, which agents also used), an empty description means typed by you, and a written one counts as likely an agent. Comment authors were not used: some agent reports are stored as `human:mike`. No open thought carries `quick-capture` today.
+- **Pressables** (tabs, the toggle, Show all, verdicts, chips, Send, Close) have a hard 2-3px shadow. Hover lifts them 1px, a press sinks them into the shadow, and a toggle that is on stays sunk. Under reduced motion only the shadow changes. Rows and text blocks have no card look; the reader's latest update is now a passage with a rule, not a card.
+- **Fonts** are self-hosted with `@fontsource-variable`. There are no CDN links left.
 
-The server finds every image path a bead's description, notes, comments and kit name: absolute, `~/`, relative to ccChat-general, moved to ccChat-attic at the same path, or a bare file name that one file under a folder the bead mentions answers to. It follows markdown and html files the bead links one level deep. 150 pictures across 36 beads resolve today (plus linked-file ones in the reader). Pictures written into the bead show as a thumbnail on its row and in its home; linked-file pictures appear only in the reader, since they are often loosely related. There is a Pictures tab that lays every one out newest first, so a bead can be found by what it looked like. Files are served by opaque key only, image extensions only, real paths under the four allowed roots, through cached WebP thumbnails made with ImageMagick.
+## Cut
 
-## Cut, and why
-
-Stale picks and keep (they wrote to kv and moved `updated_at`, and the five-day feed plus homes sorted by activity show what is going quiet), due-date re-dating (20 beads have a due date), priority and label editing (agents own those), sessions and memory joins (noise in the reading pane), the separate inbox/board/stale/try tabs (one page now), the capture box on the main page (it lives on the Thoughts tab), the dark theme and font switch (time).
+B's homes grid and its elsewhere lane (the strands do that job now), and the Ready to try lane on the wall.
 
 ## Writes
 
-`BeadsClient` takes `readOnly: true` and refuses every bd subcommand outside a read allowlist before anything spawns (`server/readonly.test.ts`). The prototype server will not start without it. Note, verdict, ask answer, snooze, close and capture stay clickable and answer "Prototype: not saved. The board is read-only."
+The guard is unchanged: `BeadsClient` with `readOnly: true` refuses every write before bd spawns (`server/readonly.test.ts`). Note, verdict, snooze, close and capture answer "Prototype: not saved".
 
 ## Run
 
@@ -31,8 +32,11 @@ Stale picks and keep (they wrote to kv and moved `updated_at`, and the five-day 
 pnpm run proto        # builds the ui, serves it read-only over ~/git/ccChat-general
 ```
 
-Then open http://127.0.0.1:4442/ . `pnpm run proto:server` skips the build.
+Then open http://127.0.0.1:4445/ . `pnpm run proto:server` skips the build.
 
-## If Mike picks it
+## Next
 
-Write the note, verdict and capture routes for real (they exist in today's server), bring dark mode back, mark replies seen when opened, add keyboard movement through the wall, and decide whether linked-file pictures belong on rows too.
+- Decide whether the ultrawide keeps the empty space under the wall, or shows What moved there whenever Strands is on.
+- Let `.beadside.json` name a home's icon, since the keyword rules are a guess.
+- Store run-through verdicts for real, and mark a reply as seen when it is opened.
+- Dark mode.

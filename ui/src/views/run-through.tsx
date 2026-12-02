@@ -153,7 +153,7 @@ function TryOne({
         </p>
       )}
 
-      <div className="run-body">
+      <div className={`run-body ${pictures.length ? 'has-pictures' : ''}`}>
         <div className="run-check">
           {isLoading && <p className="quiet">Reading the check…</p>}
           {kit?.expect && (
