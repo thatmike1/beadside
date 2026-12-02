@@ -437,6 +437,58 @@ function parseJson<T>(raw: string, what: string): T {
   }
 }
 
+/**
+ * the read-only allowlist for prototype mode: a bd invocation passes only when its subcommand
+ * reads. anything else (create, update, close, reopen, delete, comments add, label, defer, dep,
+ * kv set, sync, q, import, and any subcommand not named here) is refused before it spawns.
+ * returns null when the call may run, or why it may not.
+ */
+export function readOnlyRefusal(args: readonly string[]): string | null {
+  const [command, sub] = args
+  if (!command) return 'empty bd invocation'
+  // an output file is a write even for a read command
+  if (args.some((arg) => arg === '-o' || arg.startsWith('--output'))) return `bd ${command} with an output file`
+  switch (command) {
+    case 'export':
+    case 'show':
+    case 'list':
+    case 'search':
+    case 'ready':
+    case 'history':
+    case 'statuses':
+    case 'version':
+      return null
+    case 'comments':
+      // `bd comments <id> [--json]` reads; `bd comments add|delete|edit …` writes
+      return sub !== undefined && ID_PATTERN.test(sub) && !['add', 'delete', 'edit', 'rm', 'update'].includes(sub)
+        ? null
+        : `bd comments ${sub ?? ''}`.trim()
+    case 'kv':
+      return sub === 'list' || sub === 'get' ? null : `bd kv ${sub ?? ''}`.trim()
+    case 'events':
+      return sub === 'tail' ? null : `bd events ${sub ?? ''}`.trim()
+    default:
+      return `bd ${command}`
+  }
+}
+
+/** a write refused by a read-only client; nothing was spawned */
+export class ReadOnlyError extends BdError {
+  constructor(what: string) {
+    super(`prototype: not saved (read-only board refused ${what})`, 403)
+    this.name = 'ReadOnlyError'
+  }
+}
+
+/** wraps a runner so only allowlisted reads ever reach it */
+export function readOnlyRunner(runner: Runner): Runner {
+  return (args) => {
+    const refusal = readOnlyRefusal(args)
+    if (refusal) return Promise.reject(new ReadOnlyError(refusal))
+    return runner(args)
+  }
+}
+
 /** the narrow set of beads operations the board is allowed to perform */
 export class BeadsClient {
   readonly repo: string
@@ -445,10 +497,15 @@ export class BeadsClient {
   private readonly runner: Runner
   private readonly follower: Follower
 
-  constructor(repo: string, runner?: Runner, options: { actor?: string; follower?: Follower } = {}) {
+  /** true when every write is refused before it spawns (the prototype board) */
+  readonly readOnly: boolean
+
+  constructor(repo: string, runner?: Runner, options: { actor?: string; follower?: Follower; readOnly?: boolean } = {}) {
     this.repo = repo
     this.actor = options.actor
-    this.runner = runner ?? nodeRunner(repo, options.actor)
+    this.readOnly = options.readOnly === true
+    const base = runner ?? nodeRunner(repo, options.actor)
+    this.runner = this.readOnly ? readOnlyRunner(base) : base
     this.follower = options.follower ?? nodeFollower(repo)
   }
 
@@ -460,6 +517,11 @@ export class BeadsClient {
 
   /** runs one allowlisted command and returns stdout, turning a failure into a BdError */
   async run(args: string[]): Promise<string> {
+    // checked here too, so a write is refused even if the runner was swapped after construction
+    if (this.readOnly) {
+      const refusal = readOnlyRefusal(args)
+      if (refusal) throw new ReadOnlyError(refusal)
+    }
     const result = await this.runner(args)
     if (result.code !== 0) {
       const message = result.stderr.trim() || result.stdout.trim() || 'bd command failed'
