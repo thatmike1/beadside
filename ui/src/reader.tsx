@@ -7,6 +7,8 @@ import { ago, full, shortDate } from './time'
 
 const TOP = 68
 const EDGE = 14
+const GAP = 6
+const NARROWEST = 620
 
 /**
  * where the sheet lies: beside the lane the bead was picked from, on whichever side has room,
@@ -14,14 +16,20 @@ const EDGE = 14
  */
 function place(from: string, wanted: number): { left: number; width: number; side: 'right' | 'left' } {
   const view = document.documentElement.clientWidth
-  const width = Math.min(wanted, view - EDGE * 2)
+  const full = Math.min(wanted, view - EDGE * 2)
   const lane = document.querySelector<HTMLElement>(`[data-lane="${from}"]`)?.getBoundingClientRect()
-  if (!lane) return { left: view - width - EDGE, width, side: 'right' }
+  if (!lane) return { left: view - full - EDGE, width: full, side: 'right' }
   const laneRight = Math.min(lane.right, view)
-  if (view - laneRight >= width + EDGE) return { left: laneRight + 6, width, side: 'right' }
-  if (lane.left >= width + EDGE) return { left: lane.left - width - 6, width, side: 'left' }
-  // no room on either side: lie over the far part of the wall, keeping as much of the lane as fits
-  return view - laneRight > lane.left ? { left: view - width - EDGE, width, side: 'right' } : { left: EDGE, width, side: 'left' }
+  // the hard shadow falls 10px to the outside, so it counts against the room
+  const roomRight = view - laneRight - GAP - EDGE - 10
+  const roomLeft = lane.left - GAP - EDGE - 10
+  if (roomRight >= full) return { left: laneRight + GAP, width: full, side: 'right' }
+  if (roomLeft >= full) return { left: lane.left - GAP - full, width: full, side: 'left' }
+  // not enough room for the full sheet: a narrower one that still leaves the lane readable
+  if (roomRight >= roomLeft && roomRight >= NARROWEST) return { left: laneRight + GAP, width: roomRight, side: 'right' }
+  if (roomLeft >= NARROWEST) return { left: lane.left - GAP - roomLeft, width: roomLeft, side: 'left' }
+  // no room on either side: lie over the far part of the wall
+  return roomRight >= roomLeft ? { left: view - full - EDGE, width: full, side: 'right' } : { left: EDGE, width: full, side: 'left' }
 }
 
 export function Reader({ selection, layoutKey }: { selection: Selection; layoutKey: string }) {

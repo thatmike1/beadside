@@ -176,7 +176,7 @@ img { display: block; max-width: 100%; }
 .row-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .row-thumb-count { position: absolute; right: 0; bottom: 0; padding: 0 5px; font-size: 11.5px; font-weight: 650; background: var(--ink); color: var(--paper); }
 
-.row.is-current, .home-line.is-current, .ask.is-current, .home-state.is-current { background: var(--ink); color: var(--paper); }
+.row.is-current, .row.is-current:hover, .home-line.is-current, .home-line.is-current:hover, .ask.is-current, .ask.is-current .ask-open:hover { background: var(--ink); color: var(--paper); }
 .is-current .row-lead, .is-current .ask-question { color: var(--paper); }
 .is-current .row-under, .is-current .who, .is-current .row-title, .is-current .status-word, .is-current .row-meta, .is-current .home-moved, .is-current .home-count { color: color-mix(in srgb, var(--paper) 72%, transparent); }
 .is-current :focus-visible, .is-current:focus-visible { outline-color: var(--paper); outline-offset: -4px; }
