@@ -186,13 +186,13 @@ If you dictate thoughts to an assistant that files them under its own author id,
 
 Any other label that is not a lane label, sub-label, or workflow flag automatically groups beads within a lane whenever 2 or more beads share it.
 
-### example configuration
-
 ### comment authors
 
 `human` sets the author id the board writes your comments as, and the name shown for it. Give agents their own ids through `BEADS_ACTOR`, which bd stores as the comment author: `agent:claude`, `agent:codex`, `agent:gemini`, or plain `agent`. Set it wherever each harness takes environment variables (Claude Code: `env` in `settings.json`; Codex: `[shell_environment_policy] set` in `config.toml`). Comments whose author is neither the human id nor an agent id show as author unknown, which is where comments written before this lands under a shared git username end up.
 
-Here is an example `.beadside.json`:
+### example configuration
+
+A worked example: one person (Alice) and the agents working her backlog, with three lanes, one flag for "your decision" and one for "your note", ideas kept out of the backlog, questions and checks in metadata, and quick jobs. Every name in it is a choice, not a keyword: use your own labels and the board follows them.
 
 ```json
 {
@@ -205,7 +205,7 @@ Here is an example `.beadside.json`:
   "unlaned": { "title": "no lane", "note": "no work-stream label yet" },
   "subLabels": ["frontend", "backend"],
   "waiting": {
-    "labels": ["needs-human"],
+    "labels": ["needs-human", "talk-first"],
     "title": "waiting on you",
     "note": "a decision only you can give"
   },
@@ -221,10 +221,24 @@ Here is an example `.beadside.json`:
   },
   "flags": ["blocked-external"],
   "capture": {
-    "labels": ["idea"]
-  }
+    "labels": ["idea"],
+    "via": { "agent:pocket": "Pocket" }
+  },
+  "asks": { "key": "ask", "title": "decisions" },
+  "tryIt": { "label": "try-it", "key": "try", "title": "ready to try" },
+  "quickJobs": { "label": "quick-job" },
+  "pictures": { "roots": ["~/Pictures/screenshots"], "bases": ["~/Pictures/screenshots"] }
 }
 ```
+
+What each part does on the board:
+
+- `needs-human` puts a bead in **Decide**, and a note from the board offers to take it off. `talk-first` is waiting but not an inbox label, so it lands in **Talk first**: a bead that opens with a conversation, not a one-click answer
+- `human-note` goes on with every note you send, so an agent knows to read your comment first
+- `idea` keeps raw thoughts in **Thoughts** and out of the strands; quick capture files new ones there. Thoughts filed by `agent:pocket`, an assistant you dictate to, count as yours, marked "you, through Pocket"
+- an `ask` in a bead's metadata waits in **Decide** until answered; a `try` kit with the `try-it` label waits in **ready to try** for a verdict; a `quick-job` bead sits in **Decide** as a few minutes of work only you can do
+- `pictures` lets beads point at screenshots outside the repo
+- `blocked-external` is a flag: it never counts as a project label
 
 ## teaching your agent the labels
 
@@ -239,8 +253,16 @@ Flags:
 - `needs-human`: add when the next step requires human decision or verification. Remove once decided.
 - `human-note`: an unread note from the human written via beadside. Read the human's latest comment (author `human:alice`) first, act on it or reply, and remove the label.
 
-To find a bead from words you remember, run `beadside search <words>` (add `--json` for structured hits); it searches titles, descriptions, notes and comments of every bead, closed ones included.
+- `talk-first`: add instead of `needs-human` when the next step is a conversation with the human, not a one-line decision.
 - `idea`: raw captured thought, not active backlog. Do not work on unless asked.
+- `quick-job`: a few minutes of manual work only the human can do, with everything it needs written in the bead. Remove it when the bead closes.
+- `try-it`: shipped work that only the human can check on the real thing. Store the check with `bd update <id> --metadata @try.json --add-label try-it` (a `try` object: `title`, `why`, `expect`, `steps`, `kit`). The board closes the bead on "works"; on "still broken" or "couldn't check" it adds `human-note` with what the human saw.
+
+To ask the human a question with fixed options, store it in the bead's metadata instead of a comment: `bd update <id> --metadata @ask.json` with `{"ask": {"question": "...", "options": [{"k": "..."}], "lean": "...", "why": "..."}}`. The answer arrives as a `human-note` comment and the question is stamped answered; remove it with `bd update <id> --unset-metadata ask` once you act on it.
+
+Comments open with one plain line saying what happened and what, if anything, the human has to do; then a blank line and the full detail.
+
+To find a bead from words you remember, run `beadside search <words>` (add `--json` for structured hits); it searches titles, descriptions, notes and comments of every bead, closed ones included.
 ```
 
 ### labelling an existing backlog
@@ -367,4 +389,4 @@ pnpm run e2e              # every write against a fresh bd store under ~/.cache/
 
 ## settings
 
-The sliders button at the end of the masthead opens per-browser settings (localStorage `beadside.settings`): grain on the paper, an optional colour behind the page and its strength, whether the front page shows how long things have waited beside its headline (Show, Hide), and how much moves (Full, Calm, Off; a system asking for reduced motion turns Full into Calm).
+The sliders button in the masthead's far corner opens per-browser settings (localStorage `beadside.settings`): light or dark paper (Light, Dark, or System to follow the system), grain on the paper, an optional colour behind the page and its strength, whether the front page shows how long things have waited beside its headline (Show, Hide), and how much moves (Full, Calm, Off; a system asking for reduced motion turns Full into Calm).
