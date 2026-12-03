@@ -124,6 +124,7 @@ const FILLS = [
   ['.strand-name', 10, 'focus'],
   ['.search-clear', 9, 'focus'],
   ['.toast-dismiss', 9, 'focus'],
+  ['.toast-card', 16],
   ['.settings-close', 9, 'focus'],
   ['.reader-tools .id', 9, 'focus'],
 ]
@@ -134,8 +135,6 @@ const FILLS = [
 const BORDERS = [
   ['.search input', 12, 2, 'ink', null, true],
   ['.search input:focus', 12, 2, 'ink', { width: 3, color: '#e8e2fb' }],
-  ['.toast-card', 16, 2, 'ink', null, true],
-  ['.toast-card.is-error', 16, 2, 'decide'],
   ['.settings-panel', 18, 2, 'ink'],
   ['.choice-option', 10, 2, 'ink', null, true],
   ['.swatch', 10, 2, 'line'],
@@ -225,10 +224,9 @@ ff.push('  /* selected rows and cards: their ring follows the curve */')
 for (const [sel, r, bw] of RINGS) {
   ffRule(sel, ['box-shadow: none', 'border: 0 solid transparent', `border-image: ${border(r, bw, 'ink')}`, `clip-path: ${clip(r)}`])
 }
-ff.push('  /* the hard shadow behind the toast and the soft one under the settings panel follow the\n     curve as a drop-shadow, which reads the shape the stroke draws */')
+ff.push('  /* the toast lifted on its soft shadow and the one under the settings panel follow the curve\n     as a drop-shadow, which reads the shape the clip or the stroke draws */')
 ffRule('.toast-card', ['box-shadow: none'])
-ffRule('.toast-host', ['filter: drop-shadow(4px 4px 0 var(--ink))'])
-ffRule('.toast-host:has(.is-error)', ['filter: drop-shadow(4px 4px 0 var(--decide))'])
+ffRule('.toast-host', ['filter: drop-shadow(0 8px 14px rgba(30, 32, 35, 0.34)) drop-shadow(0 1px 1.5px rgba(30, 32, 35, 0.22))'])
 ffRule('.settings-panel', ['box-shadow: none', 'filter: drop-shadow(0 18px 22px rgba(30, 32, 35, 0.28))'])
 ffRule('.max-panel', ['box-shadow: none'])
 

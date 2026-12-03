@@ -100,6 +100,9 @@
 .toast-dismiss {
   border-radius: 9px;
 }
+.toast-card {
+  border-radius: 16px;
+}
 .settings-close {
   border-radius: 9px;
 }
@@ -108,12 +111,6 @@
 }
 .search input {
   border-radius: 12px;
-}
-.toast-card {
-  border-radius: 16px;
-}
-.toast-card.is-error {
-  border-radius: 16px;
 }
 .settings-panel {
   border-radius: 18px;
@@ -211,11 +208,10 @@
 .strand-name,
 .search-clear,
 .toast-dismiss,
+.toast-card,
 .settings-close,
 .reader-tools .id,
 .search input,
-.toast-card,
-.toast-card.is-error,
 .settings-panel,
 .choice-option,
 .swatch,
@@ -392,6 +388,9 @@
   .toast-dismiss:focus-visible {
     clip-path: none;
   }
+  .toast-card {
+    clip-path: shape(from 0 16px, curve to 16px 0 with 0 1.36px / 1.36px 0, hline to calc(100% - 16px), curve to 100% 16px with calc(100% - 1.36px) 0 / 100% 1.36px, vline to calc(100% - 16px), curve to calc(100% - 16px) 100% with 100% calc(100% - 1.36px) / calc(100% - 1.36px) 100%, hline to 16px, curve to 0 calc(100% - 16px) with 1.36px 100% / 0 calc(100% - 1.36px), close);
+  }
   .settings-close {
     clip-path: shape(from 0 9px, curve to 9px 0 with 0 0.765px / 0.765px 0, hline to calc(100% - 9px), curve to 100% 9px with calc(100% - 0.765px) 0 / 100% 0.765px, vline to calc(100% - 9px), curve to calc(100% - 9px) 100% with 100% calc(100% - 0.765px) / calc(100% - 0.765px) 100%, hline to 9px, curve to 0 calc(100% - 9px) with 0.765px 100% / 0 calc(100% - 0.765px), close);
   }
@@ -413,13 +412,6 @@
   .search input:focus {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M3.5,12C3.5,4.223 4.223,3.5 12,3.5L24,3.5C31.777,3.5 32.5,4.223 32.5,12L32.5,24C32.5,31.777 31.777,32.5 24,32.5L12,32.5C4.223,32.5 3.5,31.777 3.5,24Z' fill='none' stroke='%23e8e2fb' stroke-width='3'/%3E%3Cpath d='M1,12C1,1.935 1.935,1 12,1L24,1C34.065,1 35,1.935 35,12L35,24C35,34.065 34.065,35 24,35L12,35C1.935,35 1,34.065 1,24Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 12 / 12px / 0 stretch;
     box-shadow: none;
-  }
-  .toast-card {
-    border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M1,16C1,2.275 2.275,1 16,1L32,1C45.725,1 47,2.275 47,16L47,32C47,45.725 45.725,47 32,47L16,47C2.275,47 1,45.725 1,32Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 16 / 16px / 0 stretch;
-    clip-path: shape(from 0 16px, curve to 16px 0 with 0 1.36px / 1.36px 0, hline to calc(100% - 16px), curve to 100% 16px with calc(100% - 1.36px) 0 / 100% 1.36px, vline to calc(100% - 16px), curve to calc(100% - 16px) 100% with 100% calc(100% - 1.36px) / calc(100% - 1.36px) 100%, hline to 16px, curve to 0 calc(100% - 16px) with 1.36px 100% / 0 calc(100% - 1.36px), close);
-  }
-  .toast-card.is-error {
-    border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M1,16C1,2.275 2.275,1 16,1L32,1C45.725,1 47,2.275 47,16L47,32C47,45.725 45.725,47 32,47L16,47C2.275,47 1,45.725 1,32Z' fill='none' stroke='%23c2255c' stroke-width='2'/%3E%3C/svg%3E") 16 / 16px / 0 stretch;
   }
   .settings-panel {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='54' height='54' viewBox='0 0 54 54'%3E%3Cpath d='M1,18C1,2.445 2.445,1 18,1L36,1C51.555,1 53,2.445 53,18L53,36C53,51.555 51.555,53 36,53L18,53C2.445,53 1,51.555 1,36Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 18 / 18px / 0 stretch;
@@ -476,16 +468,13 @@
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M0.75,12C0.75,1.706 1.706,0.75 12,0.75L24,0.75C34.294,0.75 35.25,1.706 35.25,12L35.25,24C35.25,34.294 34.294,35.25 24,35.25L12,35.25C1.706,35.25 0.75,34.294 0.75,24Z' fill='none' stroke='%231e2023' stroke-width='1.5'/%3E%3C/svg%3E") 12 / 12px / 0 stretch;
     clip-path: shape(from 0 12px, curve to 12px 0 with 0 1.02px / 1.02px 0, hline to calc(100% - 12px), curve to 100% 12px with calc(100% - 1.02px) 0 / 100% 1.02px, vline to calc(100% - 12px), curve to calc(100% - 12px) 100% with 100% calc(100% - 1.02px) / calc(100% - 1.02px) 100%, hline to 12px, curve to 0 calc(100% - 12px) with 1.02px 100% / 0 calc(100% - 1.02px), close);
   }
-  /* the hard shadow behind the toast and the soft one under the settings panel follow the
-     curve as a drop-shadow, which reads the shape the stroke draws */
+  /* the toast lifted on its soft shadow and the one under the settings panel follow the curve
+     as a drop-shadow, which reads the shape the clip or the stroke draws */
   .toast-card {
     box-shadow: none;
   }
   .toast-host {
-    filter: drop-shadow(4px 4px 0 var(--ink));
-  }
-  .toast-host:has(.is-error) {
-    filter: drop-shadow(4px 4px 0 var(--decide));
+    filter: drop-shadow(0 8px 14px rgba(30, 32, 35, 0.34)) drop-shadow(0 1px 1.5px rgba(30, 32, 35, 0.22));
   }
   .settings-panel {
     box-shadow: none;
