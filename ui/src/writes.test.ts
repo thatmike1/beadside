@@ -150,6 +150,53 @@ describe('writes', () => {
     expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(['POST /api/issues', 'DELETE /api/issues/demo-new1'])
   })
 
+  it('keeps an undone capture off the board when a read that started before the undo lands after it', async () => {
+    await writes.capture('paint the fence')
+    // the board read after the capture is still on its way, and carries the thought
+    const filed = { ...cached(), id: 'demo-new1', short: 'new1', labels: ['idea'] }
+    const withThought = { ...queryClient.getQueryData<BoardPayload>(keys.board)!, beads: [cached(), filed] }
+    queryClient.setQueryData<BoardPayload>(keys.board, withThought)
+    const slow = opening()
+    const reading = queryClient
+      .fetchQuery({ queryKey: keys.board, queryFn: async () => (await slow.promise, overlayBoard(withThought)), staleTime: 0 })
+      .catch(() => null)
+    const wall = opening()
+    gate = wall.promise
+    const undoing = toasts.runUndo()
+    const ids = () => queryClient.getQueryData<BoardPayload>(keys.board)!.beads.map((b) => b.id)
+    try {
+      await tick()
+      // gone at once, as every other undo shows its change at once
+      expect(ids()).toEqual(['demo-a'])
+      // a read the live stream started while bd deletes still finds the thought in the store
+      await queryClient.fetchQuery({ queryKey: keys.board, queryFn: async () => overlayBoard(withThought), staleTime: 0 })
+      expect(ids()).toEqual(['demo-a'])
+      wall.open()
+      await undoing
+      // the read from before the undo answers last, and must not paint the thought back
+      slow.open()
+      await reading
+      await tick()
+      expect(toasts.get()?.message).toBe('Undone')
+      expect(ids()).toEqual(['demo-a'])
+    } finally {
+      // a failure here leaves no write hanging for the next test
+      wall.open()
+      slow.open()
+      await undoing
+    }
+  })
+
+  it('puts an undone capture back when the delete is refused', async () => {
+    await writes.capture('paint the fence')
+    const filed = { ...cached(), id: 'demo-new1', short: 'new1', labels: ['idea'] }
+    queryClient.setQueryData<BoardPayload>(keys.board, (board) => ({ ...board!, beads: [cached(), filed] }))
+    refuse = { status: 500, error: 'the store is busy' }
+    await toasts.runUndo()
+    expect(toasts.get()?.tone).toBe('error')
+    expect(queryClient.getQueryData<BoardPayload>(keys.board)!.beads.map((b) => b.id)).toEqual(['demo-a', 'demo-new1'])
+  })
+
   it('sends notes, answers and verdicts with no undo', async () => {
     await writes.note(ref, 'go ahead', { clear: true })
     expect(toasts.get()?.undo).toBeNull()
