@@ -10,7 +10,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import * as api from './api'
 import { ApiError, type Status, type Verdict } from './api'
-import type { BeadDetail, BeadSummary, BoardPayload, WaitFields } from './board-types'
+import type { BeadDetail, BeadSummary, BoardPayload, CommentView, WaitFields } from './board-types'
 import { hold } from './overlays'
 import { keys, queryClient } from './query'
 import { toasts } from './toasts'
@@ -80,14 +80,17 @@ export function patchBead(id: string, change: Partial<BeadSummary>): void {
 
 /**
  * a note, an answer and a verdict answer with why the bead waits now (`waits`, read the way the
- * board reads it). it is laid over the board and the bead at once, so the screen agrees with the
- * toast the moment it speaks instead of a board read seconds later
+ * board reads it), and with the thread (`views`). both are laid over the board and the bead at
+ * once, so the screen agrees with the toast the moment it speaks instead of a read seconds later
  */
 export function landed(id: string | null, answer: unknown): void {
   if (!id || !answer || typeof answer !== 'object') return
-  const waits = (answer as { waits?: WaitFields | null }).waits
-  if (!waits || typeof waits !== 'object' || waits.id !== id) return
-  patchBead(id, waits)
+  const { waits, views, issue } = answer as { waits?: WaitFields | null; views?: CommentView[]; issue?: { id?: string } }
+  if (waits && typeof waits === 'object' && waits.id === id) patchBead(id, waits)
+  // a note's answer carries the thread as the reader shows it: the note leads the bead at once
+  if (Array.isArray(views) && issue?.id === id) {
+    queryClient.setQueryData<BeadDetail>(keys.bead(id), (detail) => (detail ? { ...detail, comments: views } : detail))
+  }
 }
 
 /** what the board and the bead showed for the fields a patch is about to change */
@@ -306,14 +309,14 @@ export const writes = {
 
   /** works closes it; broken hands it back to agents; cant keeps it ready to try. broken and cant need a note */
   verdict(bead: Pick<BeadSummary, 'id' | 'short'> & { title?: string }, verdict: Verdict, note?: string): Promise<WriteResult> {
+    // the run-through has moved on by the time this answers, so the toast names the check
+    const what = bead.title ? `“${bead.title}” (${bead.short})` : bead.short
     const message =
       verdict === 'works'
-        ? `${bead.short} works, closed`
+        ? `${what} works, closed`
         : verdict === 'broken'
-          ? `${bead.short} still broken, back with the agents`
-          : `${bead.short}: noted what stopped you, still ready to try`
-    // the run-through has moved on by the time this fails, so the toast names the check
-    const what = bead.title ? `“${bead.title}” (${bead.short})` : bead.short
+          ? `${what} still broken, back with the agents`
+          : `${what}: noted what stopped you, still ready to try`
     return run({
       id: bead.id,
       call: () => api.sendVerdict(bead.id, verdict, note),

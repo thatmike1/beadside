@@ -205,6 +205,15 @@ describe('/api/board', () => {
     expect(waits.wait).toBeNull()
   })
 
+  it('answers a note with the thread as the reader shows it, the note last and marked as yours', async () => {
+    const { app } = boardApp()
+    const response = await app.request(post('/api/issues/demo-call/comment', { text: 'Go with the north bed.\n\nMore below.' }))
+    expect(response.status).toBe(200)
+    const { views, issue } = (await response.json()) as { views: { who: string; headline: string; rest: string }[]; issue: { id: string } }
+    expect(issue.id).toBe('demo-call')
+    expect(views.at(-1)).toMatchObject({ who: 'you', headline: 'Go with the north bed.', rest: 'More below.' })
+  })
+
   it('counts a marker another device stored, and ignores one older than the reply', async () => {
     const { app, kv } = boardApp()
     kv['beadside.seen.phone.demo-reply'] = '2026-11-28T09:30:00Z'

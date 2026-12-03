@@ -408,6 +408,16 @@ export function askView(issue: Issue, key: string): AskView | null {
   }
 }
 
+/** a bead's thread as the reader shows it, oldest first */
+export function commentViews(comments: Comment[], human: HumanIdentity): CommentView[] {
+  return [...comments]
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .map((comment) => {
+      const { headline, rest } = splitHeadline(comment.text)
+      return { id: comment.id, ...whoOf(comment.author, human), at: comment.created_at, headline, rest, text: comment.text }
+    })
+}
+
 /** what a detail adds beyond the export: the joins and the read marker, filled by the app */
 export type DetailJoins = 'noteRead' | 'sessions' | 'noteLines'
 
@@ -420,12 +430,7 @@ export function detailOf(
   const built = model.byId.get(id)
   if (!built) return null
   const { issue, comments } = built.entry
-  const views: CommentView[] = [...comments]
-    .sort((a, b) => a.created_at.localeCompare(b.created_at))
-    .map((comment) => {
-      const { headline, rest } = splitHeadline(comment.text)
-      return { id: comment.id, ...whoOf(comment.author, human), at: comment.created_at, headline, rest, text: comment.text }
-    })
+  const views = commentViews(comments, human)
 
   const links: LinkView[] = []
   const push = (kind: string, otherId: string) => {

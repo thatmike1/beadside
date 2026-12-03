@@ -13,7 +13,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { agentReply, classifyAuthor, humanNoteAt, defaultHuman, type HumanIdentity } from './authors'
 import { answeredAsk, askEntries, assertVia, parseAsk, postedAlready, raisedSince, rawAsk } from './asks'
 import { assertId, BdError, ReadOnlyError, type BeadsClient, type Comment, type Issue, type IssueWithComments, type Status } from './bd'
-import { buildBoard, detailOf, type BoardModel } from './board'
+import { buildBoard, commentViews, detailOf, type BoardModel } from './board'
 import { resolveConfig, type ResolvedBoardConfig } from './config'
 import {
   assertDay,
@@ -885,6 +885,8 @@ export function createBoard(config: AppConfig): Board {
       notes,
       note_read: noteRead({ comments, events, labels: issue.labels, flag: boardConfig.note.addLabel, human }),
       waits,
+      // the thread as the reader shows it, so a note shows at the top the moment its write answers
+      views: commentViews(comments, human),
     }
   }
 

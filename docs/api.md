@@ -103,6 +103,8 @@ interface IssueDetail {
   sessions: SessionHit[] | null   // null when AgentsView is off or not reachable
   notes: NoteHit[]
   note_read: NoteRead | null // when the human's latest note was read; see below
+  waits: WaitFields | null   // why the bead waits now, read the way the board reads it
+  views: CommentView[]       // the thread as the reader shows it, oldest first
 }
 
 // when a session read the human's latest note. null while the bead carries `note.addLabel`, when
@@ -210,7 +212,7 @@ The board's own reads (`/api/board`, `/api/beads/:id`) answer `BoardPayload` and
 | GET | `/api/tries` | | `{ label: string, key: string, tries: TryEntry[] }`: every bead that is not closed or deferred (status `deferred`, or `defer_until` still ahead; a snooze past its date counts as awake) and carries `tryIt.label`, sorted by `try.app` (none last), then title. 404 without a `tryIt` block |
 | GET | `/api/tries/:id/image/:n` | | the bytes of the `n`-th `image` item (counting images only) in the bead's kit, when its `src` is an absolute local path ending in png, jpg, jpeg, gif, webp, avif or svg and the bead still carries the label; 404 otherwise. Served with `content-security-policy: default-src 'none'`. A web `src` is used by the page directly |
 | POST | `/api/issues/:id/try/verdict` | `{ verdict: 'works' \| 'broken' \| 'cant', note?: string }` | `IssueDetail & { verdict: TryLast }`; see Try verdicts. 400 for an unknown verdict or a `broken`/`cant` with no note, 409 when the bead no longer carries `tryIt.label` (already settled) or is closed (except finishing a `works`, see Try verdicts), 404 without a `tryIt` block, 502 with `{ error, commented: true }` when the verdict comment landed but a later step failed |
-| POST | `/api/issues/:id/comment` | `{ text: string, clear?: boolean }` | `IssueDetail`, with `waits`: why the bead waits now, read the way the board reads it (the board lays it over the bead at once) |
+| POST | `/api/issues/:id/comment` | `{ text: string, clear?: boolean }` | `IssueDetail`, with `waits`: why the bead waits now, read the way the board reads it (the board lays it over the bead at once), and `views`: the thread as `CommentView`s, so the reader shows the note at the top before its next read |
 | POST | `/api/issues/:id/ask/answer` | `{ text: string, via?: 'beadside' \| 'hub', clear?: boolean, raised?: string }` | `IssueDetail`; answers the stored question. 409 when the bead has none, 404 without an `asks` block, 412 when `raised` (the day the page showed the question) is older than the question's `last_raised`. A retry finds the human's identical note from the last 15 minutes and finishes the labels and question stamp without adding another comment |
 | POST | `/api/issues/:id/status` | `{ status: Status, reason?: string, until?: string, assignee?: string \| null }` | `{ issue, waits }` (`waits` as for a comment); `assignee`, when given, is the holder the bead ends with (`null` for none): the board's undo of a close sends the holder the close dropped. A close bd refuses (open children, an open blocker, a pin) answers 409 with a sentence saying what stops it and what to do, never bd's `--force` hint |
 | POST | `/api/issues/:id/priority` | `{ priority: number }` | `{ issue }` |

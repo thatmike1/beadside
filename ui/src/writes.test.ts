@@ -54,7 +54,8 @@ function fakeServer() {
     // a note and an answer answer with the bead's fresh detail, as the server does
     if (/\/(comment|ask\/answer)$/.test(path)) {
       const labels = body.clear ? ['garden', 'from-human'] : ['garden', 'needs-human', 'from-human']
-      return Response.json({ issue: { id: 'demo-a' }, comments: [], waits: { id: 'demo-a', status: 'open', labels, wait: body.clear ? null : 'decide', question: null } })
+      const views = [{ id: 'c9', who: 'you', name: 'You', at: '2026-12-02T10:00:00Z', headline: body.text, rest: '', text: body.text }]
+      return Response.json({ issue: { id: 'demo-a' }, comments: [], views, waits: { id: 'demo-a', status: 'open', labels, wait: body.clear ? null : 'decide', question: null } })
     }
     return Response.json({ issue: { id: 'demo-a', status: 'open', priority: 2, labels: [] } })
   })
@@ -304,6 +305,18 @@ describe('writes', () => {
     stop2()
     expect(seen.length).toBeGreaterThan(0)
     expect(seen.every((w) => w === null)).toBe(true)
+  })
+
+  it('puts a sent note at the top of the open bead from the write’s own answer', async () => {
+    queryClient.setQueryData(keys.bead('demo-a'), { summary: { ...cached() }, comments: [] })
+    await writes.note(ref, 'paint it green')
+    const detail = queryClient.getQueryData<{ comments: { headline: string }[] }>(keys.bead('demo-a'))!
+    expect(detail.comments.at(-1)?.headline).toBe('paint it green')
+  })
+
+  it('names the check in the toast of a verdict that saved, as a failure does', async () => {
+    await writes.verdict({ id: 'demo-a', short: 'a', title: 'Open the gate' }, 'works')
+    expect(toasts.get()?.message).toBe('“Open the gate” (a) works, closed')
   })
 
   it('words a refused close in the board words the server sends', async () => {
