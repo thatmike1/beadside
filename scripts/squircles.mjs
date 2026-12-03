@@ -22,6 +22,8 @@ const COLORS = {
   ink: '#1e2023',
   decide: '#c2255c',
   try: '#2b7a45',
+  reply: '#5f3dc4',
+  soft: 'rgba(30,32,35,0.07)',
   line: 'rgba(30,32,35,0.24)',
   white: 'rgba(255,255,255,0.3)',
 }
@@ -124,6 +126,9 @@ const FILLS = [
   ['.strand-name', 10, 'focus'],
   ['.search-clear', 9, 'focus'],
   ['.toast-dismiss', 9, 'focus'],
+  ['.toast-card', 16],
+  ['.note-sent', 22],
+  ['.now[data-fresh]::before', 20],
   ['.settings-close', 9, 'focus'],
   ['.reader-tools .id', 9, 'focus'],
 ]
@@ -134,8 +139,6 @@ const FILLS = [
 const BORDERS = [
   ['.search input', 12, 2, 'ink', null, true],
   ['.search input:focus', 12, 2, 'ink', { width: 3, color: '#e8e2fb' }],
-  ['.toast-card', 16, 2, 'ink', null, true],
-  ['.toast-card.is-error', 16, 2, 'decide'],
   ['.settings-panel', 18, 2, 'ink'],
   ['.choice-option', 10, 2, 'ink', null, true],
   ['.swatch', 10, 2, 'line'],
@@ -146,13 +149,26 @@ const BORDERS = [
   ['.capture input:focus,\n.note-box textarea:focus,\n.ask-box:focus,\n.verdict-note textarea:focus', 12, 1.5, 'ink'],
   [':is(.date-pick, .label-add) input,\n.manage-sub input:not([type="date"])', 9, 1.5, 'line', null, true],
   [':is(.date-pick, .label-add, .manage-sub) input:focus', 9, 1.5, 'ink'],
+  // the stamps a write leaves (done, sent): a thick ring in the stamp's colour
+  ['.done-stamp', 14, 2.5, 'try', null, true],
+  ['.sent-stamp', 14, 2.5, 'reply', null, true],
 ]
 
-// selected rows and cards: a ring drawn inside a clipped surface
+// selected rows and cards: a ring drawn inside a clipped surface. [selector, radius, width, colour]
+// search rows lose their radius between neighbours (a rule joins them), so the row the arrows
+// are on and the selected one there get theirs back at the higher specificity
 const RINGS = [
   ['.lane-card.selected', 22, 2],
-  ['.row.selected,\n.lane-rows .row.selected', 12, 1.5],
+  ['.row.selected,\n.lane-rows .row.selected,\n.search-column .row.selected', 12, 1.5],
+  ['.search-column .row.active', 12, 2, 'reply'],
+  // the reader's latest update: a white card on a hairline ring
+  ['.now', 18, 1, 'soft'],
 ]
+
+// surfaces that are only cards inside a container query, and plain rows outside it:
+// [selector, radius, container condition]. a control inside them may show a focus ring at the
+// edge, so the firefox clip comes off while focus is inside
+const CONTAINED = [['.loose-row', 18, '(min-width: 1100px)']]
 
 // ---------- the css ----------
 
@@ -188,6 +204,7 @@ const shaped = [
   ...FILLS.map(([s]) => s),
   ...BORDERS.map(([s]) => s).filter((s) => !s.includes(':focus') && !s.includes(':has')),
   ...RINGS.map(([s]) => s),
+  ...CONTAINED.map(([s]) => s),
   '.lane-row[data-leaving] .row::after',
 ]
 lines.push('\n/* ---------- chromium ---------- */\n')
@@ -222,13 +239,17 @@ for (const [sel, r, bw, color, inner, clipped] of BORDERS) {
   ])
 }
 ff.push('  /* selected rows and cards: their ring follows the curve */')
-for (const [sel, r, bw] of RINGS) {
-  ffRule(sel, ['box-shadow: none', 'border: 0 solid transparent', `border-image: ${border(r, bw, 'ink')}`, `clip-path: ${clip(r)}`])
+for (const [sel, r, bw, color = 'ink'] of RINGS) {
+  ffRule(sel, ['box-shadow: none', 'border: 0 solid transparent', `border-image: ${border(r, bw, color)}`, `clip-path: ${clip(r)}`])
 }
-ff.push('  /* the hard shadow behind the toast and the soft one under the settings panel follow the\n     curve as a drop-shadow, which reads the shape the stroke draws */')
+ff.push('  /* cards that are cards only inside a container query */')
+for (const [sel, r, cond] of CONTAINED) {
+  ff.push(`  @container ${cond} {\n    ${sel} {\n      clip-path: ${clip(r)};\n    }\n  }`)
+  ffRule(`${sel}:focus-within`, ['clip-path: none'])
+}
+ff.push('  /* the toast lifted on its soft shadow and the one under the settings panel follow the curve\n     as a drop-shadow, which reads the shape the clip or the stroke draws */')
 ffRule('.toast-card', ['box-shadow: none'])
-ffRule('.toast-host', ['filter: drop-shadow(4px 4px 0 var(--ink))'])
-ffRule('.toast-host:has(.is-error)', ['filter: drop-shadow(4px 4px 0 var(--decide))'])
+ffRule('.toast-host', ['filter: drop-shadow(0 8px 14px rgba(30, 32, 35, 0.34)) drop-shadow(0 1px 1.5px rgba(30, 32, 35, 0.22))'])
 ffRule('.settings-panel', ['box-shadow: none', 'filter: drop-shadow(0 18px 22px rgba(30, 32, 35, 0.28))'])
 ffRule('.max-panel', ['box-shadow: none'])
 

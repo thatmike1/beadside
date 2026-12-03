@@ -206,7 +206,7 @@ export function App() {
               title={live ? 'the board follows the backlog as it changes' : 'the board re-reads the backlog every 30 seconds'}
             >
               {data?.readOnly && <span className="read-only-flag">read-only</span>}
-              {live ? 'Live' : `Read ${new Date(dataUpdatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`}
+              <span className="fresh-word">{live ? 'Live' : `Read ${new Date(dataUpdatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`}</span>
             </span>
           </nav>
           <main className="view">{view}</main>

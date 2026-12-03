@@ -11,6 +11,7 @@ import { Moved } from '../components/moved'
 import { Clear, useCleared } from '../components/clear'
 import { Roll } from '../components/roll'
 import { Strands } from '../components/strands'
+import { WaitChart } from '../components/wait-chart'
 import { useFill } from '../fill'
 import { plural } from '../format'
 import { WAIT_COPY, type Model } from '../model'
@@ -77,7 +78,7 @@ export function Front(props: Nav & { max: Maxed | null; onMax: (which: Maxed) =>
   return (
     <>
       <div className={`front ${fit ? 'fit' : ''}`} ref={frontRef} inert={max !== null || undefined}>
-        <Statement model={model} onLoose={props.onLoose} />
+        <Statement model={model} onLoose={props.onLoose} onOpen={props.onOpen} />
         <div className="front-grid">
           <div className="wall">
             <Lane kind="decide" beads={laneBeads(model, 'decide')} {...lane} />
@@ -148,7 +149,7 @@ function MaxButton({ label, onClick }: { label: string; onClick: () => void }) {
   )
 }
 
-function Statement({ model, onLoose }: { model: Model; onLoose: () => void }) {
+function Statement({ model, onLoose, onOpen }: { model: Model; onLoose: () => void; onOpen: (id: string) => void }) {
   const calls = model.wall.decide.length + model.wall.ask.length + model.wall.quick.length
   const replies = model.wall.reply.length
   const talks = model.wall.talk.length
@@ -167,28 +168,31 @@ function Statement({ model, onLoose }: { model: Model; onLoose: () => void }) {
     )
   return (
     <header className="statement">
-      <h1>
-        {parts.length === 0 ? (
-          <span className="all-clear">Nothing waits on you right now.</span>
-        ) : (
-          <>
-            {join(parts)} {calls + replies === 1 ? 'waits' : 'wait'} on you.
-          </>
-        )}
-      </h1>
-      <p>
-        {talks > 0 && (
-          <>
-            <span className="n w-talk">
-              <Roll value={talks} /> {talks === 1 ? 'thing wants' : 'things want'}
-            </span>{' '}
-            a talk first.{' '}
-          </>
-        )}
-        <Roll value={model.openCount} /> open in all, <Roll value={model.feed.length} /> moved this week.
-      </p>
-      {model.pinned.length > 0 && <Pinned beads={model.pinned} />}
-      <LooseEndsLine model={model} onGo={onLoose} />
+      <div className="statement-words">
+        <h1>
+          {parts.length === 0 ? (
+            <span className="all-clear">Nothing waits on you right now.</span>
+          ) : (
+            <>
+              {join(parts)} {calls + replies === 1 ? 'waits' : 'wait'} on you.
+            </>
+          )}
+        </h1>
+        <p>
+          {talks > 0 && (
+            <>
+              <span className="n w-talk">
+                <Roll value={talks} /> {talks === 1 ? 'thing wants' : 'things want'}
+              </span>{' '}
+              a talk first.{' '}
+            </>
+          )}
+          <Roll value={model.openCount} /> open in all, <Roll value={model.feed.length} /> moved this week.
+        </p>
+        {model.pinned.length > 0 && <Pinned beads={model.pinned} />}
+        <LooseEndsLine model={model} onGo={onLoose} />
+      </div>
+      <WaitChart model={model} onOpen={onOpen} />
     </header>
   )
 }
