@@ -4,8 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBoard } from './api'
 import { LightboxProvider } from './components/lightbox'
 import { Reader } from './components/reader'
+import { ToastHost } from './components/toast-host'
 import { buildModel } from './model'
 import { useRoute } from './route'
+import { seenHold, useSeenHold } from './seen-hold'
 import { Front } from './views/front'
 import { HomeView } from './views/home'
 import { PicturesView } from './views/pictures'
@@ -15,8 +17,11 @@ import { ThoughtsView } from './views/thoughts'
 
 export function App() {
   const { data, error, dataUpdatedAt } = useBoard()
-  const model = useMemo(() => (data ? buildModel(data) : null), [data])
   const [route, go] = useRoute()
+  const hold = useSeenHold()
+  const model = useMemo(() => (data ? buildModel(data, hold) : null), [data, hold])
+  // replies read this visit leave the lane on a view switch
+  useEffect(() => seenHold.reset(), [route.view])
   const [draft, setDraft] = useState(route.q)
   const searchBox = useRef<HTMLInputElement>(null)
 
@@ -163,6 +168,7 @@ export function App() {
           </nav>
           <main className="view">{view}</main>
         </div>
+        <ToastHost />
         {selected && (
           <>
             <div className="scrim" onClick={() => go({ bead: null })} />

@@ -1,0 +1,86 @@
+/* ---------- the toast: what a write did, undo while it holds ----------
+   enters and leaves the same way, up from the bottom edge, on transitions so a toast that lands
+   while another is leaving turns round from where it is instead of restarting. a replacing
+   toast keeps the card still and only swaps its words */
+
+.toast-host {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  z-index: 40;
+  translate: -50% 0;
+  max-width: min(720px, calc(100vw - 32px));
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 160ms ease,
+    transform 220ms var(--ease-out);
+}
+.toast-host[data-open] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.toast-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 10px 10px 18px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  /* a still, hard shadow like the pressables, nothing on it moves */
+  box-shadow: 4px 4px 0 var(--ink);
+  font-size: 15px;
+  font-weight: 560;
+  color: var(--ink);
+}
+.toast-card.is-error {
+  border-color: var(--decide);
+  box-shadow: 4px 4px 0 var(--decide);
+  color: #8f1a44;
+}
+.toast-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.toast-undo {
+  --sh: 2px;
+  flex: none;
+  padding: 5px 14px;
+  font-family: var(--display);
+  font-weight: 650;
+  font-size: 14px;
+}
+.toast-dismiss {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--ink-3);
+}
+@media (hover: hover) and (pointer: fine) {
+  .toast-dismiss:hover {
+    background: var(--empty-fill);
+    color: var(--ink);
+  }
+}
+.has-reader .toast-host {
+  /* centred on what is left of the page, clear of the reader */
+  left: calc((100vw - var(--reader-w)) / 2);
+}
+@media (max-width: 900px) {
+  .has-reader .toast-host {
+    left: 50%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-host {
+    transform: none;
+    transition: opacity 160ms ease;
+  }
+}

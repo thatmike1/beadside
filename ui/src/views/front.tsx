@@ -41,7 +41,8 @@ export function Front(props: Nav) {
   const decide = [...model.wall.decide, ...model.wall.ask, ...model.wall.quick].sort((a, b) =>
     (b.waitAt ?? '').localeCompare(a.waitAt ?? ''),
   )
-  const { reply, talk } = model.wall
+  const { talk } = model.wall
+  const reply = model.replies
   const [side, setSide] = useState<Side>(() => (localStorage.getItem(SIDE_KEY) === 'moved' ? 'moved' : 'strands'))
   useEffect(() => {
     localStorage.setItem(SIDE_KEY, side)
@@ -177,7 +178,7 @@ function Lane({ kind, beads, model, selected, onOpen, fit }: Nav & { kind: WaitK
         {shown.map((bead, index) => {
           const cut = fitting && index >= fits
           return (
-            <div key={bead.id} className="lane-row" data-cut={cut || undefined} inert={cut || undefined}>
+            <div key={bead.id} className="lane-row" data-cut={cut || undefined} data-read={model.readReplies.has(bead.id) || undefined} inert={cut || undefined}>
               <BeadRow
                 bead={bead}
                 model={model}

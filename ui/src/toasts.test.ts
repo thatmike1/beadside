@@ -41,6 +41,17 @@ describe('toast store', () => {
     expect(store.get()?.message).toBe('Undone')
   })
 
+  it('says it is undoing while the inverse runs, with no second undo', async () => {
+    const store = createToastStore(manualClock().schedule)
+    let finish: () => void = () => {}
+    store.show('p1 set', () => new Promise<void>((resolve) => (finish = resolve)))
+    const running = store.runUndo()
+    expect(store.get()).toMatchObject({ message: 'Undoing…', undo: null })
+    finish()
+    await running
+    expect(store.get()?.message).toBe('Undone')
+  })
+
   it('turns a failed undo into an error toast', async () => {
     const store = createToastStore(manualClock().schedule)
     store.show('filed', async () => {

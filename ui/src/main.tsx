@@ -9,6 +9,7 @@ import '@fontsource-variable/parkinsans'
 import '@fontsource-variable/figtree'
 import '@fontsource-variable/jetbrains-mono'
 import './styles.css'
+import './styles/toast.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('no #root in index.html')

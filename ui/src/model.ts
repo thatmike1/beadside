@@ -2,6 +2,7 @@
 import type { BeadSummary, BoardPayload, LaneInfo, WaitKind } from './board-types'
 import { daysSince } from './format'
 import { markHomes, NO_HOME_MARK, type HomeMark } from './home-mark'
+import { replyLane, type HoldState } from './seen-hold'
 
 export interface Home {
   /** the epic's id, or NO_HOME */
@@ -35,6 +36,13 @@ export interface Model {
   lanes: LaneInfo[]
   laneOf: (label: string | null) => LaneInfo | null
   wall: Record<WaitKind, BeadSummary[]>
+  /**
+   * the Replies lane as it shows: the unread replies (`wall.reply`) with the one open in the
+   * reader kept in place and the ones read this visit at the foot. `readReplies` are the dimmed
+   * rows; counts come from `wall.reply`
+   */
+  replies: BeadSummary[]
+  readReplies: Set<string>
   feed: BeadSummary[]
   /** ready to try, newest shipped first: the run-through's order */
   tries: BeadSummary[]
@@ -47,7 +55,7 @@ const activity = (b: BeadSummary) => b.latest?.at ?? b.updated
 
 export const isOpen = (b: BeadSummary) => b.status !== 'closed'
 
-export function buildModel(board: BoardPayload): Model {
+export function buildModel(board: BoardPayload, hold: HoldState = { read: [], holding: null }): Model {
   const byId = new Map(board.beads.map((b) => [b.id, b]))
   const epicOf = new Map<string, string | null>()
   const nearestEpic = (id: string): string | null => {
@@ -126,6 +134,8 @@ export function buildModel(board: BoardPayload): Model {
   for (const b of board.beads) if (b.wait) wall[b.wait].push(b)
   for (const list of Object.values(wall)) list.sort((a, b) => (b.waitAt ?? '').localeCompare(a.waitAt ?? ''))
 
+  const replies = replyLane(board.beads, hold)
+
   // what moved: the newest word on each bead in the last week, your own notes left out
   const feed = board.beads
     .filter((b) => b.latest && b.latest.who !== 'mike' && daysSince(b.latest.at) < 7 && !b.thought && b.type !== 'epic')
@@ -151,6 +161,8 @@ export function buildModel(board: BoardPayload): Model {
     lanes,
     laneOf: (label) => lanes.find((l) => l.label === label) ?? null,
     wall,
+    replies: replies.rows,
+    readReplies: replies.read,
     feed,
     tries: wall.try,
     thoughts,

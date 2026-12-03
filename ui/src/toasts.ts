@@ -71,7 +71,9 @@ export function createToastStore(
     async runUndo() {
       const undo = current?.undo
       if (!undo) return
-      set(null)
+      // the toast stays up and says it is on it, so it never blinks out and back between the two
+      seq += 1
+      set({ id: seq, message: 'Undoing…', tone: 'plain', undo: null })
       try {
         await undo()
         store.show('Undone')
