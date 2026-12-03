@@ -11,7 +11,7 @@ import { HomeIcon, type HomeMark } from '../home-mark'
 import { NO_HOME, WAIT_COPY, type Home, type Model } from '../model'
 import { stateText } from './bead-row'
 
-type Kind = 'call' | 'reply' | 'talk' | 'try' | 'moving' | 'open' | 'quiet'
+export type Kind = 'call' | 'reply' | 'talk' | 'try' | 'moving' | 'open' | 'quiet'
 
 const ORDER: Kind[] = ['call', 'reply', 'talk', 'try', 'moving', 'open', 'quiet']
 const YOURS = new Set<Kind>(['call', 'reply', 'talk'])
@@ -59,7 +59,7 @@ function membersOf(home: Home): Member[] {
     .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || activity(b.bead).localeCompare(activity(a.bead)))
 }
 
-interface Tip {
+export interface Tip {
   member: Member
   mark: HomeMark
   home: string
@@ -345,7 +345,7 @@ const EMPTY = new Set<string>()
 
 const TIP_W = 360
 
-function StrandTip({ tip }: { tip: Tip }) {
+export function StrandTip({ tip }: { tip: Tip }) {
   const { bead, kind } = tip.member
   const picture = bead.pictures[0]
   // keep the whole tip on screen: never the cause of a sideways scroll

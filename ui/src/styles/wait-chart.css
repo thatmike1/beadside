@@ -1,0 +1,155 @@
+/* ---------- the statement, with what waits drawn beside it ----------
+   on a wide screen the statement and the chart share the front grid's columns, so the chart
+   sits right over the side column; narrower, the chart takes the room right of the words; on a
+   phone it goes, and the words stand alone */
+
+.front .statement {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 64px;
+  align-items: end;
+  max-width: none;
+}
+.front.fit .statement {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  column-gap: 48px;
+}
+.statement-words {
+  min-width: 0;
+}
+@media (max-width: 1180px) {
+  .front .statement {
+    display: block;
+  }
+  .wait-chart {
+    display: none;
+  }
+}
+
+.wait-chart {
+  --t: clamp(10px, 0.3vw + 6px, 16px);
+  --gap: clamp(3px, 0.12vw + 1px, 5px);
+  min-width: 0;
+  margin: 0;
+}
+.wait-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin-bottom: 6px;
+  font-size: clamp(13px, 0.2vw + 10px, 16px);
+  color: var(--ink-3);
+}
+.wait-chart figcaption b {
+  font-family: var(--display);
+  font-weight: 650;
+  font-size: 1.08em;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.wait-takeaway {
+  color: var(--ink-2);
+}
+
+/* one column per week, then per day, today on the right. tiles fill a column from the foot, as
+   many to a row as fit, so a busy week grows up instead of out */
+.wait-plot {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  column-gap: var(--gap);
+  align-items: end;
+  min-height: calc(2 * (var(--t) + var(--gap)) + var(--gap));
+  border-bottom: 2px solid var(--ink);
+}
+.wait-col {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-content: flex-start;
+  gap: var(--gap);
+  min-width: 0;
+  height: 100%;
+  padding: var(--gap) 0;
+}
+/* today: a band behind the column, where new things land */
+.wait-col.today {
+  border-radius: 6px 6px 0 0;
+  background: color-mix(in oklch, var(--ink) 6%, transparent);
+  padding-inline: var(--gap);
+}
+/* where the scale changes from weeks to days: a hairline, so the two speeds read apart */
+.wait-col.days {
+  border-left: 1px dashed color-mix(in oklch, var(--ink) 30%, transparent);
+  padding-left: var(--gap);
+}
+.wait-tile {
+  flex: none;
+  width: var(--t);
+  height: var(--t);
+  border-radius: 4px;
+  background: var(--k);
+  transition:
+    transform 140ms var(--ease-out),
+    filter 140ms ease;
+  animation: tile-in 320ms var(--ease-out) both;
+  /* today's column first, then back in time; up each column from the foot */
+  animation-delay: calc((13 - var(--c)) * 12ms + var(--j) * 10ms);
+}
+.wait-tile.k-call {
+  --k: var(--decide);
+}
+.wait-tile.k-reply {
+  --k: var(--reply);
+}
+.wait-tile.k-talk {
+  --k: color-mix(in oklch, var(--talk) 50%, #f2b705);
+}
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scaleY(0.6);
+  }
+}
+:root[data-motion='calm'] .wait-tile {
+  animation-name: fade-in;
+  transition: filter 140ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .wait-tile:hover {
+    transform: scale(1.18);
+    filter: brightness(1.12);
+  }
+  :root[data-motion='calm'] .wait-tile:hover {
+    transform: none;
+  }
+}
+.wait-tile:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.wait-more {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: var(--t);
+  text-align: center;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.wait-axis {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  column-gap: var(--gap);
+  margin-top: 5px;
+  font-size: clamp(11px, 0.15vw + 9px, 13px);
+  color: var(--ink-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.wait-axis span.days {
+  padding-left: calc(var(--gap) + 1px);
+}
+.wait-axis span.today {
+  font-weight: 650;
+  color: var(--ink-2);
+}

@@ -16,6 +16,7 @@ import './styles/grain.css'
 import './styles/front.css'
 import './styles/search.css'
 import './styles/settings.css'
+import './styles/wait-chart.css'
 import './styles/motion.css'
 import './styles/squircle.css'
 // applies the stored settings to the root before the first paint
