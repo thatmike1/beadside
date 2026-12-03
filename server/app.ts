@@ -428,7 +428,7 @@ export function createBoard(config: AppConfig): Board {
     ])
     const read = noteRead({ comments, events, labels: issue.labels, flag: boardConfig.note.addLabel, human })
     const noteReadView: NoteReadView | null = read
-      ? { at: read.at, who: read.by.self ? 'mike' : read.by.kind === 'agent' ? 'agent' : 'other', name: read.by.name, source: read.source }
+      ? { at: read.at, who: read.by.self ? 'you' : read.by.kind === 'agent' ? 'agent' : 'other', name: read.by.name, source: read.source }
       : null
     const body: BeadDetail = { ...base, noteRead: noteReadView, sessions, noteLines }
     return c.json(body)

@@ -138,7 +138,7 @@ export function buildModel(board: BoardPayload, hold: HoldState = { read: [], ho
 
   // what moved: the newest word on each bead in the last week, your own notes left out
   const feed = board.beads
-    .filter((b) => b.latest && b.latest.who !== 'mike' && daysSince(b.latest.at) < 7 && !b.thought && b.type !== 'epic')
+    .filter((b) => b.latest && b.latest.who !== 'you' && daysSince(b.latest.at) < 7 && !b.thought && b.type !== 'epic')
     .sort((a, b) => b.latest!.at.localeCompare(a.latest!.at))
     .slice(0, 120)
 

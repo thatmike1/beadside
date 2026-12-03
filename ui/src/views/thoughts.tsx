@@ -1,5 +1,5 @@
 // random thoughts: captured raw, not backlog. split by who wrote them down: the ones in your own
-// words (typed into a capture box, or dictated to ChatGPT) and the ones an agent filed from a
+// words (typed into a capture box, or dictated to an assistant) and the ones an agent filed from a
 // conversation or its own work. each side keeps its own icon so the two never blend
 import { Bot, PenLine } from 'lucide-react'
 import { useState } from 'react'
@@ -114,7 +114,7 @@ export function ThoughtsView({ model, selected, onOpen }: { model: Model; select
             : `Files a bead${labels.length ? ` labelled ${labels.join(' and ')}` : ''}. Undo sits in the note at the bottom for a few seconds.`}
       </p>
       <div className="thought-columns">
-        {column('In your words', 'typed into a capture box, or dictated to ChatGPT on the go', yours, YOURS_MARK, 'tc-yours')}
+        {column('In your words', 'typed into a capture box, or dictated on the go', yours, YOURS_MARK, 'tc-yours')}
         {column('Written down by an agent', 'an agent filed it from a conversation or its own work', agents, AGENT_MARK, 'tc-agents')}
       </div>
     </div>

@@ -73,10 +73,22 @@ export interface ResolvedThoughtsConfig {
 
 export interface CaptureConfig {
   labels?: string[]
+  /** author ids of assistants you dictate captures to, with the name to show: their beads count as your words */
+  via?: Record<string, string>
 }
 
 export interface ResolvedCaptureConfig {
   labels: string[]
+  via: Record<string, string>
+}
+
+export interface QuickJobsConfig {
+  label?: string
+}
+
+export interface ResolvedQuickJobsConfig {
+  /** the label that marks a few minutes of manual work only the human can do */
+  label: string
 }
 
 export interface AsksConfig {
@@ -153,6 +165,7 @@ export interface BoardConfig {
   capture?: CaptureConfig
   asks?: AsksConfig | null
   tryIt?: TryItConfig | null
+  quickJobs?: QuickJobsConfig | null
   /** extra Host names the board answers under, besides loopback: a tailscale or proxy name */
   hosts?: string[]
   /** where the pictures beads point at may be read from; the repo alone when absent */
@@ -177,6 +190,8 @@ export interface ResolvedBoardConfig {
   asks: ResolvedAsksConfig | null
   /** checks only the human can make, given a verdict from the board; null keeps the feature off */
   tryIt: ResolvedTryItConfig | null
+  /** a few minutes of manual work, shown with the calls; null keeps the feature off */
+  quickJobs: ResolvedQuickJobsConfig | null
   /** Host names the board answers under besides loopback, lowercased; `name` or `name:port` */
   hosts: string[]
   pictures: ResolvedPicturesConfig
@@ -385,9 +400,21 @@ export function resolveConfig(raw: unknown): ResolvedBoardConfig {
     }
     const c = obj['capture'] as Record<string, unknown>
     const labels = validateLabelArray(c['labels'], 'capture.labels')
-    capture = { labels }
+    const via: Record<string, string> = {}
+    if (c['via'] !== undefined && c['via'] !== null) {
+      if (typeof c['via'] !== 'object' || Array.isArray(c['via'])) {
+        throw new ConfigError('capture.via must map author ids to names', 'capture.via')
+      }
+      for (const [author, name] of Object.entries(c['via'] as Record<string, unknown>)) {
+        if (!author.trim() || typeof name !== 'string' || !name.trim()) {
+          throw new ConfigError('capture.via must map author ids to names', 'capture.via')
+        }
+        via[author.trim()] = name.trim()
+      }
+    }
+    capture = { labels, via }
   } else {
-    capture = { labels: [] }
+    capture = { labels: [], via: {} }
   }
 
   let asks: ResolvedAsksConfig | null = null
@@ -422,6 +449,16 @@ export function resolveConfig(raw: unknown): ResolvedBoardConfig {
       t['title'] !== undefined && t['title'] !== null ? validateString(t['title'], 'tryIt.title') : 'ready to try'
     const note = validateOptionalString(t['note'], 'tryIt.note')
     tryIt = { label, key, title, note }
+  }
+
+  let quickJobs: ResolvedQuickJobsConfig | null = null
+  if (obj['quickJobs'] !== undefined && obj['quickJobs'] !== null) {
+    if (typeof obj['quickJobs'] !== 'object' || Array.isArray(obj['quickJobs'])) {
+      throw new ConfigError('quickJobs must be an object', 'quickJobs')
+    }
+    const q = obj['quickJobs'] as Record<string, unknown>
+    const label = q['label'] === undefined || q['label'] === null ? 'quick-job' : validateLabel(q['label'], 'quickJobs.label')
+    quickJobs = { label }
   }
 
   const hosts: string[] = []
@@ -462,6 +499,7 @@ export function resolveConfig(raw: unknown): ResolvedBoardConfig {
     ...inbox.labels,
     ...(thoughts ? [thoughts.label] : []),
     ...(tryIt ? [tryIt.label] : []),
+    ...(quickJobs ? [quickJobs.label] : []),
     ...flags,
   ])
   // hot chips are the labels the note box writes or offers to clear
@@ -490,6 +528,7 @@ export function resolveConfig(raw: unknown): ResolvedBoardConfig {
     capture,
     asks,
     tryIt,
+    quickJobs,
     hosts,
     pictures,
     derived,

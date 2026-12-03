@@ -55,6 +55,12 @@ export function laneBeads(model: Model, kind: LaneKind): BeadSummary[] {
   return model.wall[kind]
 }
 
+/** what a lane's big number says: the rows that still wait. replies read this visit stay in the
+ * lane, dimmed, but no longer count, so the lane and the statement agree */
+export function laneCount(model: Model, beads: BeadSummary[], kind: LaneKind): number {
+  return kind === 'reply' ? beads.filter((b) => !model.readReplies.has(b.id)).length : beads.length
+}
+
 export function Front(props: Nav & { max: Maxed | null; onMax: (which: Maxed) => void; onRestore: () => void; onLoose: () => void }) {
   const { model, max, onMax, onRestore } = props
   const nav = { model, selected: props.selected, onOpen: props.onOpen, onHome: props.onHome }
@@ -223,7 +229,8 @@ function Lane({
   const rowsRef = useRef<HTMLDivElement>(null)
   const copy = WAIT_COPY[kind]
   const present = usePresence(beads, (b) => b.id, LEAVE_MS)
-  const cleared = useCleared(beads.length)
+  const waiting = laneCount(model, beads, kind)
+  const cleared = useCleared(waiting)
 
   useLayoutEffect(() => {
     const box = rowsRef.current
@@ -254,10 +261,10 @@ function Lane({
       aria-label={copy.title}
     >
       <header className="lane-head">
-        <Roll value={beads.length} className="lane-count" />
+        <Roll value={waiting} className="lane-count" />
         <span className="lane-name">
           <h2>{copy.title}</h2>
-          <p className="takeaway">{beads.length ? copy.note : cleared ? 'cleared just now' : 'nothing here'}</p>
+          <p className="takeaway">{waiting ? copy.note : cleared ? 'cleared just now' : beads.length ? 'all read' : 'nothing here'}</p>
         </span>
         {beads.length > 0 && <MaxButton label={copy.title} onClick={() => onMax(kind)} />}
       </header>
@@ -316,7 +323,8 @@ function Clear({ cleared }: { cleared: boolean }) {
 function MaxLane({ kind, beads, model, selected, onOpen, onRestore }: Nav & { kind: LaneKind; beads: BeadSummary[]; onRestore: () => void }) {
   const copy = WAIT_COPY[kind]
   const present = usePresence(beads, (b) => b.id, LEAVE_MS)
-  const cleared = useCleared(beads.length)
+  const waiting = laneCount(model, beads, kind)
+  const cleared = useCleared(waiting)
   const pictures = beads.reduce((n, b) => n + b.pictureTotal, 0)
   return (
     <MaxPanel
@@ -326,11 +334,11 @@ function MaxLane({ kind, beads, model, selected, onOpen, onRestore }: Nav & { ki
       onRestore={onRestore}
       head={
         <>
-          <Roll value={beads.length} className="lane-count" />
+          <Roll value={waiting} className="lane-count" />
           <span className="lane-name">
             <h2>{copy.title}</h2>
             <p className="takeaway">
-              {beads.length ? copy.note : cleared ? 'cleared just now' : 'nothing here'}
+              {waiting ? copy.note : cleared ? 'cleared just now' : beads.length ? 'all read' : 'nothing here'}
               {pictures > 0 ? `, ${plural(pictures, 'picture')} among them` : ''}
             </p>
           </span>
@@ -342,7 +350,7 @@ function MaxLane({ kind, beads, model, selected, onOpen, onRestore }: Nav & { ki
       ) : (
         <div className="lane-cards">
           {present.map(({ item: bead, key, leaving }) => (
-            <div key={key} className="lane-card-slot" data-leaving={leaving || undefined} inert={leaving || undefined}>
+            <div key={key} className="lane-card-slot" data-leaving={leaving || undefined} data-read={model.readReplies.has(bead.id) || undefined} inert={leaving || undefined}>
               <LaneCard bead={bead} model={model} selected={selected === bead.id} onOpen={onOpen} />
             </div>
           ))}

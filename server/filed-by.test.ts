@@ -11,8 +11,10 @@ describe('filedByOf', () => {
     expect(filedByOf({ created_by: 'Codex', description: '' }, human)).toEqual({ kind: 'agent', name: 'Codex' })
   })
 
-  it('counts a capture dictated through ChatGPT as the human’s own', () => {
-    expect(filedByOf({ created_by: 'agent:chatgpt', description: 'An idea captured on the phone' }, human)).toEqual({ kind: 'via', name: 'ChatGPT' })
+  it('counts a capture dictated through an assistant named in capture.via as the human’s own', () => {
+    const via = { 'agent:pocket': 'Pocket' }
+    expect(filedByOf({ created_by: 'agent:pocket', description: 'An idea captured on the phone' }, human, via)).toEqual({ kind: 'via', name: 'Pocket' })
+    expect(filedByOf({ created_by: 'agent:pocket', description: 'An idea captured on the phone' }, human)).toEqual({ kind: 'agent', name: 'Pocket' })
   })
 
   it('counts a missing author or the configured human as typed by the human', () => {

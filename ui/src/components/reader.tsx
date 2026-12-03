@@ -142,7 +142,7 @@ function ReaderBody({
   const earlier = detail.comments.slice(0, -1).reverse()
   const copy = summary.wait ? WAIT_COPY[summary.wait] : null
   // your latest note carries the read marker, wherever it sits
-  const noteId = [...detail.comments].reverse().find((c) => c.who === 'mike')?.id ?? null
+  const noteId = [...detail.comments].reverse().find((c) => c.who === 'you')?.id ?? null
   const read = (c: CommentView) => (c.id === noteId && !summary.unreadNote ? detail.noteRead : null)
   // the note box and the ask share whether the waiting labels come off; on, as on master
   const [clear, setClear] = useState(true)
@@ -232,7 +232,7 @@ function ReadTag({ read }: { read: NoteReadView }) {
       : `the first agent comment after this note, ${ago(read.at)}; this clone has no record of the flag coming off`
   return (
     <span className={`read-tag ${read.source === 'label' ? '' : 'guess'}`} title={title}>
-      {read.source === 'label' ? 'read' : 'answered'} by {read.who === 'mike' ? 'you' : read.name}, {when}
+      {read.source === 'label' ? 'read' : 'answered'} by {read.who === 'you' ? 'you' : read.name}, {when}
     </span>
   )
 }
@@ -646,7 +646,7 @@ function Latest({
   onPicture: (key: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const mine = comment.who === 'mike'
+  const mine = comment.who === 'you'
   return (
     <>
       <p className="now-who">
@@ -689,7 +689,7 @@ function EarlierComment({
       <button type="button" className="earlier-head" onClick={() => setOpen(!open)} aria-expanded={opens ? open : undefined} disabled={!opens}>
         <span className="earlier-text">
           <span className="earlier-who">
-            {comment.who === 'mike' ? 'You' : comment.name} <span title={fullDate(comment.at)}>{ago(comment.at)}</span>
+            {comment.who === 'you' ? 'You' : comment.name} <span title={fullDate(comment.at)}>{ago(comment.at)}</span>
             {opens && <span className="earlier-size">{moreWords(comment.rest!)}</span>}
             {read && <ReadTag read={read} />}
           </span>

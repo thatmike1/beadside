@@ -53,7 +53,7 @@ interface AgentReply {       // the newest agent comment written after the board
 
 interface Author {           // the server's reading of a stored author string
   kind: 'human' | 'agent' | 'unknown'
-  name: string               // Mike, Claude, Codex, Gemini, Agent, or the raw string when unknown
+  name: string               // the human's name, Claude, Codex, Gemini, Agent, or the raw string when unknown
   self: boolean              // true only for the board's configured human; the ui shows "You"
 }
 
@@ -124,7 +124,7 @@ interface WaitingConfig { labels: string[]; title: string; note: string | null }
 interface NoteConfig { addLabel: string | null; offerToClear: string[] }
 interface InboxConfig { labels: string[] }   // defaults to note.offerToClear when the config has no inbox block
 interface ThoughtsConfig { label: string; title: string; note: string | null }
-interface CaptureConfig { labels: string[] }
+interface CaptureConfig { labels: string[]; via: Record<string, string> }   // via: author id to name, beads counted as your words
 interface AsksConfig { key: string; title: string; note: string | null }
 interface TryItConfig { label: string; key: string; title: string; note: string | null }   // label in derived.allFlags
 interface DerivedConfig { allFlags: string[]; hotChips: string[] }
@@ -144,6 +144,7 @@ interface BoardConfig {
   capture: CaptureConfig
   asks: AsksConfig | null    // null without an `asks` block
   tryIt: TryItConfig | null  // null without a `tryIt` block: the try routes 404 and the ui hides the view
+  quickJobs: { label: string } | null   // null without a `quickJobs` block: no bead waits as `quick`
   hosts: string[]
   pictures: { roots: string[]; bases: string[] }   // as written; see Pictures
   derived: DerivedConfig
@@ -196,7 +197,7 @@ The board's own reads (`/api/board`, `/api/beads/:id`) answer `BoardPayload` and
 | method | path | body | returns |
 |---|---|---|---|
 | GET | `/api/session` | | `SessionInfo` |
-| GET | `/api/board` | | `BoardPayload`: every bead as a `BeadSummary` (its newest comment as a headline, why it waits on the human, priority, due and defer dates, `kept`, the agent `reply` to the human's latest note and whether any device marked it seen, its lane, parent and pictures), plus the lanes, `readOnly` and `live`. Built from the same cached export as `/api/issues`, so a write or a `changed` event refreshes it; a `/seen` write refreshes the waits. `wait` is the strongest of `decide` (an `inbox.labels` label), `ask` (an unanswered question under `asks.key`), `reply` (unseen), `quick` (`quick-job`), `try` (`tryIt.label`, not snoozed), `talk` (another `waiting.labels` label) |
+| GET | `/api/board` | | `BoardPayload`: every bead as a `BeadSummary` (its newest comment as a headline, why it waits on the human, priority, due and defer dates, `kept`, the agent `reply` to the human's latest note and whether any device marked it seen, its lane, parent and pictures), plus the lanes, `readOnly` and `live`. Built from the same cached export as `/api/issues`, so a write or a `changed` event refreshes it; a `/seen` write refreshes the waits. `wait` is the strongest of `decide` (an `inbox.labels` label), `ask` (an unanswered question under `asks.key`), `reply` (unseen), `quick` (`quickJobs.label`), `try` (`tryIt.label`, not snoozed), `talk` (another `waiting.labels` label) |
 | GET | `/api/beads/:id` | | `BeadDetail`: the summary, the texts, the thread with a headline per comment, links both ways, pictures, the check kit and the question, `clearable` (the `note.offerToClear` labels it carries), `noteRead` (see `note_read` on `IssueDetail`), `sessions` and `noteLines` (the two joins). 404 for an unknown id |
 | GET | `/api/pictures/:key?w=240\|480\|960` | | the picture behind a key `/api/board` or `/api/beads/:id` handed out, or a cached webp thumbnail at most `w` wide (made with ImageMagick's `magick`; the original when it cannot be made). 404 for any other key. See Pictures |
 | GET | `/api/issues` | | `{ issues: Issue[], fetchedAt: string }` all statuses, the UI filters. Each issue carries `agent_reply`, null unless an agent commented after the human's latest comment; a bead the human never commented on has none. `note_at` is that latest comment's time, null when there is none; the inbox reads a close after it as an answer too |

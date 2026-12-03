@@ -70,23 +70,25 @@ export function splitHeadline(text: string): { headline: string; rest: string } 
 
 function whoOf(author: string, human: HumanIdentity): { who: Who; name: string } {
   const by = classifyAuthor(author, human)
-  if (by.self) return { who: 'mike', name: 'You' }
+  if (by.self) return { who: 'you', name: 'You' }
   if (by.kind === 'agent') return { who: 'agent', name: by.name }
   // the shared git name older comments carry cannot say who wrote it
   return { who: 'other', name: by.kind === 'human' ? by.name : 'someone' }
 }
 
-const CAPTURE_AGENTS: Record<string, string> = { 'agent:chatgpt': 'ChatGPT', 'agent:everything': 'ChatGPT' }
-
 /**
- * who filed a bead. `agent:*` authors are certain; captures through ChatGPT are Mike's own words.
- * a missing author is a bead typed into a capture box. the bare git names on older beads
- * (a plain git user name) were shared by Mike and agents alike, so there the text decides:
- * Mike's own typed beads carry no description, agents always write one
+ * who filed a bead. `agent:*` authors are certain; an assistant named in `capture.via` wrote down
+ * your own dictated words. a missing author is a bead typed into a capture box. bare git names
+ * (on older beads) may have been shared by you and agents alike, so there the text decides:
+ * beads you type carry no description, agents always write one
  */
-export function filedByOf(issue: Pick<Issue, 'created_by' | 'description'>, human: HumanIdentity): FiledBy {
+export function filedByOf(
+  issue: Pick<Issue, 'created_by' | 'description'>,
+  human: HumanIdentity,
+  via: Record<string, string> = {},
+): FiledBy {
   const author = (issue.created_by ?? '').trim()
-  if (CAPTURE_AGENTS[author]) return { kind: 'via', name: CAPTURE_AGENTS[author]! }
+  if (via[author]) return { kind: 'via', name: via[author]! }
   if (!author || author === human.id) return { kind: 'you', name: '' }
   const by = classifyAuthor(author, human)
   if (by.kind === 'agent') return { kind: 'agent', name: by.name }
@@ -135,8 +137,6 @@ export interface BoardModel {
   byId: Map<string, Built>
 }
 
-/** a label some backlogs use for a few minutes of manual work only the human can do */
-const QUICK_JOB = 'quick-job'
 
 const timeOf = (iso: string | null | undefined): number => {
   const t = iso ? Date.parse(iso) : Number.NaN
@@ -162,6 +162,7 @@ export function buildBoard(
   const thoughtLabel = config.thoughts?.label ?? null
   const tryLabel = config.tryIt?.label ?? null
   const tryKey = config.tryIt?.key ?? 'try'
+  const quickLabel = config.quickJobs?.label ?? null
   const askKey = config.asks?.key ?? null
   const noteLabel = config.note.addLabel
 
@@ -218,7 +219,7 @@ export function buildBoard(
       } else if (reply && !replySeen) {
         wait = 'reply'
         waitAt = reply.at
-      } else if (labels.includes(QUICK_JOB)) {
+      } else if (quickLabel !== null && labels.includes(quickLabel)) {
         wait = 'quick'
         waitAt = issue.updated_at
       } else if (readyToTry && !isDeferred(issue, now)) {
@@ -264,7 +265,7 @@ export function buildBoard(
       question,
       thought: thoughtLabel !== null && labels.includes(thoughtLabel),
       readyToTry,
-      filedBy: filedByOf(issue, human),
+      filedBy: filedByOf(issue, human, config.capture.via),
       unreadNote: noteLabel !== null && labels.includes(noteLabel),
       pictures: direct.slice(0, SUMMARY_PICTURES),
       pictureTotal: direct.length,

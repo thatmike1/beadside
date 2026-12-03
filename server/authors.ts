@@ -11,7 +11,7 @@ export type AuthorKind = 'human' | 'agent' | 'unknown'
 
 export interface Author {
   kind: AuthorKind
-  /** display name: Mike, Claude, Codex, Gemini, Agent, or the raw stored string when unknown */
+  /** display name: the human's, Claude, Codex, Gemini, Agent, or the raw stored string when unknown */
   name: string
   /** true only for the board's own configured human */
   self: boolean

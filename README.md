@@ -176,6 +176,22 @@ The shipping agent labels the bead and stores the check with `bd update <id> --m
 
 The last two ask for a short note first. Every verdict is recorded under `try.last`. A check keeps no deadline: a due date it carried from before does not put it in the inbox. A deferred check (`bd defer`, with or without `--until`) leaves the ready-to-try view until it wakes, and its own page still takes a verdict. If a verdict is cut short after its comment, sending it again finishes it without a second comment, however much later; a Works that closed the bead but did not get the label off is finished by the board itself on its next read. Another local page can list and settle checks through its own server with `GET /api/tries` and `POST /api/issues/<id>/try/verdict` (see `docs/api.md`).
 
+### quick jobs
+
+A few minutes of manual work only you can do, with everything it needs already known, can sit with the calls on the front page. Turn it on with a `quickJobs` block (`label` defaults to `quick-job`):
+
+```json
+"quickJobs": { "label": "quick-job" }
+```
+
+### captures dictated to an assistant
+
+If you dictate thoughts to an assistant that files them under its own author id, name it in `capture.via` and the board counts those beads as your own words, with the assistant's name beside them:
+
+```json
+"capture": { "labels": ["idea"], "via": { "agent:pocket": "Pocket" } }
+```
+
 ### project labels
 
 Any other label that is not a lane label, sub-label, or workflow flag automatically groups beads within a lane whenever 2 or more beads share it.

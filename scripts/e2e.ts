@@ -365,7 +365,7 @@ async function run(): Promise<void> {
         summary: { labels: string[]; unreadNote: boolean; priority: number }
         comments: { who: string; text: string }[]
       }
-      expect(detail.summary.unreadNote && detail.comments.at(-1)?.who === 'mike', JSON.stringify(detail.summary))
+      expect(detail.summary.unreadNote && detail.comments.at(-1)?.who === 'you', JSON.stringify(detail.summary))
       return 'detail shows the note and the flag'
     })
   } finally {

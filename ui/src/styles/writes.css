@@ -354,11 +354,13 @@
 }
 
 /* a reply read this visit: dimmed in its lane until a reload or a view switch */
-.lane-row[data-read] {
+.lane-row[data-read],
+.lane-card-slot[data-read] {
   opacity: 0.5;
   transition: opacity 200ms ease;
 }
-.lane-row[data-read] .row-title::after {
+.lane-row[data-read] .row-title::after,
+.lane-card-slot[data-read] .card-title::after {
   content: 'read';
   margin-left: 8px;
   padding: 0 6px;
@@ -370,12 +372,14 @@
   vertical-align: 1px;
 }
 @media (hover: hover) and (pointer: fine) {
-  .lane-row[data-read]:hover {
+  .lane-row[data-read]:hover,
+  .lane-card-slot[data-read]:hover {
     opacity: 0.85;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lane-row[data-read] {
+  .lane-row[data-read],
+  .lane-card-slot[data-read] {
     transition: none;
   }
 }

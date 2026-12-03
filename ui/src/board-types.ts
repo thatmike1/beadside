@@ -2,14 +2,14 @@
 
 export type Status = 'open' | 'in_progress' | 'blocked' | 'deferred' | 'pinned' | 'closed'
 
-/** why a bead waits on Mike, strongest first; one kind per bead */
+/** why a bead waits on you, strongest first; one kind per bead */
 export type WaitKind = 'decide' | 'ask' | 'reply' | 'quick' | 'try' | 'talk'
 
-export type Who = 'mike' | 'agent' | 'other'
+export type Who = 'you' | 'agent' | 'other'
 
 /**
- * who wrote a bead down. `you`: typed by Mike himself. `via`: Mike's own capture, written up by
- * the assistant he dictated it to (a phone capture through ChatGPT). `agent`: an agent filed it
+ * who wrote a bead down. `you`: typed by you. `via`: your own capture, written up by
+ * the assistant you dictated it to (an author named in `capture.via`). `agent`: an agent filed it
  * from a conversation or its own work. `unsure`: the shared git name, with a written description
  */
 export interface FiledBy {
@@ -29,10 +29,10 @@ export interface PictureRef {
   at: string
 }
 
-/** a comment cut to the one sentence Mike reads first */
+/** a comment cut to the one sentence you read first */
 export interface StateLine {
   who: Who
-  /** display name: Mike, Claude, Codex… */
+  /** display name: You, Claude, Codex… */
   name: string
   at: string
   headline: string
@@ -90,7 +90,7 @@ export interface BeadSummary {
   readyToTry: boolean
   /** who wrote the bead down, from created_by and, when that is a shared name, the text */
   filedBy: FiledBy
-  /** Mike's note an agent has not read yet (from-mike) */
+  /** your note an agent has not read yet (it carries note.addLabel) */
   unreadNote: boolean
   pictures: PictureRef[]
   pictureTotal: number

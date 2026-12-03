@@ -228,7 +228,7 @@ describe('/api/beads/:id', () => {
     const sent = await app.request(post('/api/issues/demo-call/comment', { text: 'go with the hedge', clear: true }))
     expect(sent.status).toBe(200)
     const detail = (await (await app.request('/api/beads/demo-call')).json()) as BeadDetail
-    expect(detail.comments.at(-1)).toMatchObject({ who: 'mike', text: 'go with the hedge' })
+    expect(detail.comments.at(-1)).toMatchObject({ who: 'you', text: 'go with the hedge' })
     expect(detail.summary.labels).toEqual(['garden', 'from-human'])
     expect(detail.summary.unreadNote).toBe(true)
     expect(detail.clearable).toEqual([])

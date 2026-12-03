@@ -105,7 +105,8 @@ describe('resolveConfig defaults', () => {
     expect(config.inbox).toEqual({ labels: [] })
     expect(config.thoughts).toBeNull()
     expect(config.flags).toEqual([])
-    expect(config.capture).toEqual({ labels: [] })
+    expect(config.capture).toEqual({ labels: [], via: {} })
+    expect(config.quickJobs).toBeNull()
     expect(config.derived.allFlags).toEqual([])
     expect(config.derived.hotChips).toEqual([])
   })
@@ -218,6 +219,17 @@ describe('validation errors', () => {
     expect(() => resolveConfig({ capture: { labels: ['with space'] } })).toThrowError(
       /capture\.labels\[0\]/,
     )
+    expect(() => resolveConfig({ capture: { via: ['agent:pocket'] } })).toThrowError(/capture\.via/)
+    expect(() => resolveConfig({ capture: { via: { 'agent:pocket': '' } } })).toThrowError(/capture\.via/)
+  })
+
+  it('reads quick jobs and dictating assistants from their blocks', () => {
+    expect(resolveConfig({ quickJobs: {} }).quickJobs).toEqual({ label: 'quick-job' })
+    const config = resolveConfig({ quickJobs: { label: 'by-hand' }, capture: { via: { 'agent:pocket': 'Pocket' } } })
+    expect(config.quickJobs).toEqual({ label: 'by-hand' })
+    expect(config.derived.allFlags).toContain('by-hand')
+    expect(config.capture.via).toEqual({ 'agent:pocket': 'Pocket' })
+    expect(() => resolveConfig({ quickJobs: { label: 'with space' } })).toThrowError(/quickJobs\.label/)
   })
 })
 
