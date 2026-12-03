@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BeadSummary } from '../board-types'
 import { BeadRow } from '../components/bead-row'
 import { LaneCard } from '../components/lane-card'
+import { ArrangeControl, AsList, ByHome, tapeOf, useArrange } from '../components/max-arrange'
 import { MaxPanel } from '../components/max-panel'
 import { Moved } from '../components/moved'
 import { Clear, useCleared } from '../components/clear'
@@ -302,7 +303,7 @@ function Lane({
                   selected={selected === bead.id}
                   onOpen={onOpen}
                   size="compact"
-                  tape={bead.wait === 'quick' ? 'quick job' : bead.wait === 'ask' ? 'answer' : null}
+                  tape={tapeOf(bead)}
                 />
               </div>
             </div>
@@ -327,9 +328,11 @@ function MaxLane({ kind, beads, model, selected, onOpen, onRestore }: Nav & { ki
   const waiting = laneCount(model, beads, kind)
   const cleared = useCleared(waiting)
   const pictures = beads.reduce((n, b) => n + b.pictureTotal, 0)
+  const [arrange, setArrange] = useArrange()
   const cards = useRef<HTMLDivElement>(null)
   // cards grow wider and their text larger when few of them leave the panel half empty
-  useFill(cards, { minCol: 400, maxCol: 860, baseCol: 520, maxZoom: 1.4, growZoom: 1.75, gap: 14, count: Math.max(1, present.length) })
+  useFill(cards, { minCol: 400, maxCol: 860, baseCol: 520, maxZoom: 1.4, growZoom: 1.75, gap: 14, count: Math.max(1, present.length) }, arrange === 'wall')
+  const shown = { present, model, selected, onOpen }
   return (
     <MaxPanel
       which={kind}
@@ -346,11 +349,16 @@ function MaxLane({ kind, beads, model, selected, onOpen, onRestore }: Nav & { ki
               {pictures > 0 ? `, ${plural(pictures, 'picture')} among them` : ''}
             </p>
           </span>
+          {present.length > 0 && <ArrangeControl value={arrange} onChange={setArrange} />}
         </>
       }
     >
       {present.length === 0 ? (
         <Clear cleared={cleared} />
+      ) : arrange === 'homes' ? (
+        <ByHome {...shown} />
+      ) : arrange === 'list' ? (
+        <AsList {...shown} />
       ) : (
         <div className="lane-cards" ref={cards}>
           {present.map(({ item: bead, key, leaving }) => (

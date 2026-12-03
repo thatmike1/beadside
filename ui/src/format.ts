@@ -56,3 +56,14 @@ export function clockOrAgo(iso: string, now = Date.now()): string {
   if (days <= 1) return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   return ago(iso, now)
 }
+
+/** how long something has waited, as a length: "today", "1 day", "4 days", "3 weeks", "2 months" */
+export function waited(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return ''
+  const days = Math.floor(daysSince(iso, now))
+  if (!Number.isFinite(days)) return ''
+  if (days < 1) return 'today'
+  if (days < 14) return plural(days, 'day')
+  if (days < 61) return plural(Math.floor(days / 7), 'week')
+  return plural(Math.floor(days / 30), 'month')
+}

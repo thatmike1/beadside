@@ -355,12 +355,14 @@
 
 /* a reply read this visit: dimmed in its lane until a reload or a view switch */
 .lane-row[data-read],
-.lane-card-slot[data-read] {
+.lane-card-slot[data-read],
+.max-line[data-read] {
   opacity: 0.5;
   transition: opacity 200ms ease;
 }
 .lane-row[data-read] .row-title::after,
-.lane-card-slot[data-read] .card-title::after {
+.lane-card-slot[data-read] .card-title::after,
+.max-line[data-read] .line-title::after {
   content: 'read';
   margin-left: 8px;
   padding: 0 6px;
@@ -373,13 +375,15 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .lane-row[data-read]:hover,
-  .lane-card-slot[data-read]:hover {
+  .lane-card-slot[data-read]:hover,
+  .max-line[data-read]:hover {
     opacity: 0.85;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .lane-row[data-read],
-  .lane-card-slot[data-read] {
+  .lane-card-slot[data-read],
+  .max-line[data-read] {
     transition: none;
   }
 }

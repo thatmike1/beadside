@@ -30,6 +30,12 @@
 .lane-card {
   border-radius: 22px;
 }
+.max-group {
+  border-radius: 22px;
+}
+.max-line {
+  border-radius: 12px;
+}
 .card-ask {
   border-radius: 14px;
 }
@@ -150,6 +156,9 @@
 .lane-card.selected {
   border-radius: 22px;
 }
+.max-line.selected {
+  border-radius: 12px;
+}
 .row.selected,
 .lane-rows .row.selected,
 .search-column .row.selected {
@@ -203,6 +212,8 @@
 .max-panel,
 .home-group.g-wants,
 .lane-card,
+.max-group,
+.max-line,
 .card-ask,
 .card-picture,
 .ask,
@@ -247,6 +258,7 @@
 .done-stamp,
 .sent-stamp,
 .lane-card.selected,
+.max-line.selected,
 .row.selected,
 .lane-rows .row.selected,
 .search-column .row.selected,
@@ -307,6 +319,15 @@
     clip-path: shape(from 0 22px, curve to 22px 0 with 0 1.87px / 1.87px 0, hline to calc(100% - 22px), curve to 100% 22px with calc(100% - 1.87px) 0 / 100% 1.87px, vline to calc(100% - 22px), curve to calc(100% - 22px) 100% with 100% calc(100% - 1.87px) / calc(100% - 1.87px) 100%, hline to 22px, curve to 0 calc(100% - 22px) with 1.87px 100% / 0 calc(100% - 1.87px), close);
   }
   .lane-card:focus-visible {
+    clip-path: none;
+  }
+  .max-group {
+    clip-path: shape(from 0 22px, curve to 22px 0 with 0 1.87px / 1.87px 0, hline to calc(100% - 22px), curve to 100% 22px with calc(100% - 1.87px) 0 / 100% 1.87px, vline to calc(100% - 22px), curve to calc(100% - 22px) 100% with 100% calc(100% - 1.87px) / calc(100% - 1.87px) 100%, hline to 22px, curve to 0 calc(100% - 22px) with 1.87px 100% / 0 calc(100% - 1.87px), close);
+  }
+  .max-line {
+    clip-path: shape(from 0 12px, curve to 12px 0 with 0 1.02px / 1.02px 0, hline to calc(100% - 12px), curve to 100% 12px with calc(100% - 1.02px) 0 / 100% 1.02px, vline to calc(100% - 12px), curve to calc(100% - 12px) 100% with 100% calc(100% - 1.02px) / calc(100% - 1.02px) 100%, hline to 12px, curve to 0 calc(100% - 12px) with 1.02px 100% / 0 calc(100% - 1.02px), close);
+  }
+  .max-line:focus-visible {
     clip-path: none;
   }
   .card-ask {
@@ -501,6 +522,12 @@
     border: 0 solid transparent;
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='66' height='66' viewBox='0 0 66 66'%3E%3Cpath d='M1,22C1,2.785 2.785,1 22,1L44,1C63.215,1 65,2.785 65,22L65,44C65,63.215 63.215,65 44,65L22,65C2.785,65 1,63.215 1,44Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 22 / 22px / 0 stretch;
     clip-path: shape(from 0 22px, curve to 22px 0 with 0 1.87px / 1.87px 0, hline to calc(100% - 22px), curve to 100% 22px with calc(100% - 1.87px) 0 / 100% 1.87px, vline to calc(100% - 22px), curve to calc(100% - 22px) 100% with 100% calc(100% - 1.87px) / calc(100% - 1.87px) 100%, hline to 22px, curve to 0 calc(100% - 22px) with 1.87px 100% / 0 calc(100% - 1.87px), close);
+  }
+  .max-line.selected {
+    box-shadow: none;
+    border: 0 solid transparent;
+    border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M0.75,12C0.75,1.706 1.706,0.75 12,0.75L24,0.75C34.294,0.75 35.25,1.706 35.25,12L35.25,24C35.25,34.294 34.294,35.25 24,35.25L12,35.25C1.706,35.25 0.75,34.294 0.75,24Z' fill='none' stroke='%231e2023' stroke-width='1.5'/%3E%3C/svg%3E") 12 / 12px / 0 stretch;
+    clip-path: shape(from 0 12px, curve to 12px 0 with 0 1.02px / 1.02px 0, hline to calc(100% - 12px), curve to 100% 12px with calc(100% - 1.02px) 0 / 100% 1.02px, vline to calc(100% - 12px), curve to calc(100% - 12px) 100% with 100% calc(100% - 1.02px) / calc(100% - 1.02px) 100%, hline to 12px, curve to 0 calc(100% - 12px) with 1.02px 100% / 0 calc(100% - 1.02px), close);
   }
   .row.selected,
   .lane-rows .row.selected,

@@ -529,6 +529,153 @@
   height: 64px;
 }
 
+/* ---------- arranging a maximized lane: the wall, by home, a list ---------- */
+
+/* the panel's own width decides the arrangements' columns: on a wide screen with the reader
+   open it is half the window */
+.max-panel {
+  container: max / inline-size;
+}
+.max-arrange {
+  flex: none;
+  gap: 6px;
+  margin: 0 8px 0 auto;
+}
+.max-arrange + .max-restore {
+  margin-left: 0;
+}
+.max-arrange button {
+  --sh: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 13px 0 11px;
+  font-size: 14.5px;
+  font-weight: 620;
+  white-space: nowrap;
+}
+/* a narrow panel keeps the head on one line: the choices keep their icons and drop their words */
+@container max (max-width: 1180px) {
+  .max-arrange button {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+  .arrange-label {
+    display: none;
+  }
+}
+
+/* by home: each home a card of rows under its mark, in newspaper columns */
+.max-groups {
+  columns: 480px 4;
+  column-gap: 16px;
+}
+.max-group {
+  break-inside: avoid;
+  margin-bottom: 16px;
+  padding: 14px 8px 6px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.max-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px 8px;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+.max-group-head .group-name {
+  min-width: 0;
+}
+.max-group-head .group-count {
+  font-size: 15px;
+}
+
+/* the list: one line per bead, the title first so the eye runs down them; two columns once
+   each still holds a long title on a line or two */
+.max-list {
+  column-gap: 44px;
+}
+@container max (min-width: 1500px) {
+  .max-list {
+    column-count: 2;
+  }
+}
+.max-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 15em) 5.5em;
+  align-items: baseline;
+  gap: 4px 20px;
+  width: 100%;
+  padding: 10px 12px 11px;
+  break-inside: avoid;
+  text-align: left;
+  box-shadow: inset 0 1px 0 var(--rule-soft);
+  transition: background-color 140ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .max-line:hover {
+    background: rgba(255, 255, 255, 0.7);
+  }
+}
+.max-line.selected {
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.line-text {
+  min-width: 0;
+}
+.line-title {
+  font-weight: 620;
+  font-size: 16px;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+.line-home {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  align-self: center;
+}
+.line-home-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.line-waited {
+  align-self: center;
+  text-align: right;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+/* a narrow panel: the title takes the line, its home and wait sit under it */
+@container max (max-width: 720px) {
+  .max-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .line-text {
+    grid-column: 1 / -1;
+  }
+}
+.max-line[data-leaving] {
+  pointer-events: none;
+  animation: card-leave 620ms linear both;
+}
+:root[data-motion='calm'] .max-line[data-leaving] {
+  animation: fade-out 240ms ease-out both;
+}
+
 /* ---------- the side column, maximized ---------- */
 
 .strands.wide {
@@ -663,6 +810,19 @@
   .max-head .side-head {
     flex: 1 1 100%;
     order: 2;
+  }
+  /* the choices take a line of their own under the title, with room for their words again */
+  .max-head .max-arrange {
+    order: 2;
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .max-head .max-arrange button {
+    width: auto;
+    padding: 0 13px 0 11px;
+  }
+  .max-head .max-arrange .arrange-label {
+    display: inline;
   }
   /* the latest word on a strand takes the full width under its name and thread */
   .strands.wide .strand {

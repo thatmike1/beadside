@@ -769,3 +769,104 @@ describe('a maximized lane', () => {
     await until(() => !document.querySelector('.max-panel'), 'the board back')
   })
 })
+
+describe('arranging a maximized lane', () => {
+  // two homes and a bead with none, four talks across them: the garden holds two, so it leads
+  beforeEach(() => {
+    localStorage.removeItem('beadside.max.arrange')
+    const now = Date.now()
+    const beads = [
+      fakeBead('demo-h1', { title: 'Garden', type: 'epic' }),
+      fakeBead('demo-h2', { title: 'Kitchen', type: 'epic' }),
+      fakeBead('demo-k1', { title: 'Plan the beds', parent: 'demo-h1', wait: 'talk', waitAt: iso(now - 2 * DAY) }),
+      fakeBead('demo-k2', { title: 'Pick the tiles', parent: 'demo-h2', wait: 'talk', waitAt: iso(now - DAY) }),
+      fakeBead('demo-k3', { title: 'Prune the roses', parent: 'demo-h1', wait: 'talk', waitAt: iso(now - 20 * DAY) }),
+      fakeBead('demo-k4', { title: 'Name the cat', wait: 'talk', waitAt: iso(now - 3 * DAY) }),
+    ]
+    for (const b of beads) store.beads.set(b.id, b)
+  })
+
+  const panel = () => document.querySelector<HTMLElement>('.max-panel')!
+  const choice = (label: string) => [...panel().querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((b) => b.textContent?.trim() === label)!
+  const pick = (label: string) => click(choice(label))
+  const titles = (within: ParentNode, selector: string) => [...within.querySelectorAll(selector)].map((e) => e.textContent)
+
+  it('starts on the wall and switches to the homes and the list and back', async () => {
+    await mount('#/?m=talk')
+    await until(() => !!document.querySelector('.max-panel .lane-cards'), 'the wall')
+    expect(choice('Wall').getAttribute('aria-checked')).toBe('true')
+    expect(panel().querySelectorAll('.lane-card')).toHaveLength(4)
+
+    await pick('By home')
+    expect(choice('By home').getAttribute('aria-checked')).toBe('true')
+    expect(choice('Wall').getAttribute('aria-checked')).toBe('false')
+    expect(panel().querySelector('.lane-cards')).toBeNull()
+    expect(panel().querySelectorAll('.max-group')).toHaveLength(3)
+
+    await pick('List')
+    expect(panel().querySelector('.max-group')).toBeNull()
+    // one line per bead, in the lane's own order: the newest wait first
+    expect(titles(panel(), '.max-line .line-title')).toEqual(['Pick the tiles', 'Plan the beds', 'Name the cat', 'Prune the roses'])
+    const line = panel().querySelector('.max-line')!
+    expect(line.querySelector('.line-home')?.textContent).toBe('Kitchen')
+    expect(line.querySelector('.line-waited')?.textContent).toBe('1 day')
+
+    await pick('Wall')
+    expect(panel().querySelectorAll('.lane-card')).toHaveLength(4)
+  })
+
+  it('puts each bead under its own home, the home with most waiting first and no home last', async () => {
+    await mount('#/?m=talk')
+    await until(() => !!document.querySelector('.max-panel'), 'the maximized lane')
+    await pick('By home')
+    const groups = [...panel().querySelectorAll<HTMLElement>('.max-group')]
+    expect(groups.map((g) => g.querySelector('.group-name')?.textContent)).toEqual(['Garden', 'Kitchen', 'No home yet'])
+    expect(groups.map((g) => g.querySelector('.group-count')?.textContent)).toEqual(['2', '1', '1'])
+    expect(titles(groups[0]!, '.row-title')).toEqual(['Plan the beds', 'Prune the roses'])
+    expect(titles(groups[1]!, '.row-title')).toEqual(['Pick the tiles'])
+    expect(titles(groups[2]!, '.row-title')).toEqual(['Name the cat'])
+    // the heading names the home, so the rows under it do not repeat it
+    expect(groups[0]!.querySelector('.row-home')).toBeNull()
+  })
+
+  it('remembers the arrangement after the lane is left, in another lane and after a reload', async () => {
+    await mount('#/?m=talk')
+    await until(() => !!document.querySelector('.max-panel'), 'the maximized lane')
+    await pick('List')
+    await go('#/')
+    await until(() => !document.querySelector('.max-panel'), 'the board back')
+
+    await go('#/?m=talk')
+    await until(() => !!document.querySelector('.max-panel'), 'the lane again')
+    expect(choice('List').getAttribute('aria-checked')).toBe('true')
+    expect(panel().querySelector('.max-list')).not.toBeNull()
+
+    await go('#/?m=decide')
+    await until(() => document.querySelector('.max-panel')?.getAttribute('data-max') === 'decide', 'the decide lane')
+    expect(choice('List').getAttribute('aria-checked')).toBe('true')
+
+    await act(async () => root?.unmount())
+    host.remove()
+    await mount('#/?m=talk')
+    await until(() => !!document.querySelector('.max-panel'), 'the lane after a reload')
+    expect(choice('List').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('opens a bead from the list and marks it there', async () => {
+    await mount('#/?m=talk')
+    await until(() => !!document.querySelector('.max-panel'), 'the maximized lane')
+    await pick('List')
+    const line = [...panel().querySelectorAll<HTMLElement>('.max-line')].find((l) => l.textContent?.includes('Name the cat'))!
+    await click(line)
+    expect(window.location.hash).toContain('b=demo-k4')
+    expect(window.location.hash).toContain('m=talk')
+    await until(() => text('.reader-title').startsWith('Name the cat'), 'the bead in the reader')
+    const marked = panel().querySelectorAll('.max-line[aria-current="true"]')
+    expect(marked).toHaveLength(1)
+    expect(marked[0]!.textContent).toContain('Name the cat')
+
+    // the same bead is marked when the homes are shown
+    await pick('By home')
+    expect(titles(panel(), '.row.selected .row-title')).toEqual(['Name the cat'])
+  })
+})

@@ -103,6 +103,8 @@ const FILLS = [
   ['.max-panel', 28],
   ['.home-group.g-wants', 22],
   ['.lane-card', 22, 'focus'],
+  ['.max-group', 22],
+  ['.max-line', 12, 'focus'],
   ['.card-ask', 14],
   ['.card-picture', 14],
   ['.ask,\n.try', 22],
@@ -159,6 +161,7 @@ const BORDERS = [
 // are on and the selected one there get theirs back at the higher specificity
 const RINGS = [
   ['.lane-card.selected', 22, 2],
+  ['.max-line.selected', 12, 1.5],
   ['.row.selected,\n.lane-rows .row.selected,\n.search-column .row.selected', 12, 1.5],
   ['.search-column .row.active', 12, 2, 'reply'],
   // the reader's latest update: a passage inside a hairline ring
