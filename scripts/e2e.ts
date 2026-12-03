@@ -235,7 +235,11 @@ async function run(): Promise<void> {
   const server = await startServer()
   try {
     await check('note, with clear', async () => {
-      okStatus(await send(server, 'POST', '/api/issues/e2e-call/comment', { text: 'Go with green.', clear: true }), 'comment')
+      const answer = await send(server, 'POST', '/api/issues/e2e-call/comment', { text: 'Go with green.', clear: true })
+      okStatus(answer, 'comment')
+      // the answer carries the thread as the reader shows it, so the note leads before any read
+      const views = answer.json['views'] as { who: string; headline: string }[] | undefined
+      expect(views?.at(-1)?.who === 'you' && views.at(-1)?.headline === 'Go with green.', `views end with ${JSON.stringify(views?.at(-1))}`)
       const c = lastComment('e2e-call')
       expect(c?.author === HUMAN && c.text === 'Go with green.', `last comment is ${JSON.stringify(c)}`)
       const labels = show('e2e-call').labels ?? []
@@ -479,9 +483,15 @@ async function run(): Promise<void> {
       okStatus(await send(server, 'POST', '/api/issues/e2e-reply/seen', { at: reply.reply.at }), 'seen')
       const key = `beadside.seen.${server.device}.e2e-reply`
       expect(kv()[key] === reply.reply.at, `kv ${key} = ${String(kv()[key])}`)
+      // the next write's answer, before any board read, already knows the marker
+      const write = await send(server, 'POST', '/api/issues/e2e-reply/labels', { add: ['e2e-mark'] })
+      okStatus(write, 'labels after seen')
+      const waits = write.json['waits'] as { replySeen?: boolean; wait?: string | null } | null
+      expect(waits?.replySeen === true && waits.wait === null, `the write after seen answered waits ${JSON.stringify(waits)}`)
+      okStatus(await send(server, 'POST', '/api/issues/e2e-reply/labels', { remove: ['e2e-mark'] }), 'labels back')
       const after = (await (await fetch(`${server.url}/api/board`)).json()) as typeof before
       expect(after.beads.find((b) => b.id === 'e2e-reply')?.wait === null, 'still waits as a reply after seen')
-      return `${key} = ${reply.reply.at}, the board stops waiting`
+      return `${key} = ${reply.reply.at}, the next write and the board stop waiting`
     })
 
     await check('stale picks', async () => {
