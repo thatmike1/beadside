@@ -4,7 +4,7 @@ This branch replaces master's inbox-and-index layout with a front page built aro
 
 ## What is on screen
 
-- **Front page.** A sentence that counts what waits on you, then three lanes: **Decide** (calls only you can make, open asks and quick jobs), **Replies** (an agent answered your note) and **Talk first** (the waiting labels that open with a conversation). Beside them, one column switches between **Strands**, every open bead drawn as one thread per home and grouped by lane, and **What moved**, the week's activity by day. Any lane or the column can be maximized to fill the window. The lane's columns and text size then grow to use the room.
+- **Front page.** A sentence that counts what waits on you, with a chart beside it on a wide screen: every waiting bead as one tile in its lane's colour, piled by how long it has waited (days this week, weeks before it, today on the right). Then three lanes: **Decide** (calls only you can make, open asks and quick jobs), **Replies** (an agent answered your note) and **Talk first** (the waiting labels that open with a conversation). Beside them, one column switches between **Strands**, every open bead drawn as one thread per home and grouped by lane, and **What moved**, the week's activity by day. Any lane or the column can be maximized to fill the window. The lane's columns and text size then grow to use the room.
 - **Reader.** It opens beside whatever you are looking at, in this order: latest update, what it is, pictures, asks, the note box, earlier updates. Manage (status, priority, due, labels) sits in its side column.
 - **Ready to try** (`#/try`, the green mark in the masthead): one check at a time with Works, Still broken, Couldn't check and Skip. Keys `1` `2` `3` `s` `j` `k`.
 - **Thoughts**: open thoughts in two columns, what you wrote or dictated, and what an agent filed.
@@ -51,4 +51,4 @@ Beside master's `.beadside.json` keys:
 - Master's list keys (`j`/`k` on the board, `c`, `n`, `m`, `h`/`l`, `?`). Only search, `Esc` and the run-through keys remain.
 - Configured home icons. A home's icon comes from generic words in its title, or from a spare set in a stable order.
 - A setup wizard for a backlog without labels.
-- Squircle corners in Firefox under a 6px radius, on circles and pills, and on the strand tooltip. Those keep plain corners.
+- Squircle corners in Firefox under a 6px radius, on circles and pills, on the strand tooltip (a clip would cut its soft shadow), and on a plain list row's hover tint. Those keep plain corners.
