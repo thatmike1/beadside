@@ -137,12 +137,12 @@ describe('asks routes', () => {
   const ok = (stdout: string): RunResult => ({ stdout, stderr: '', code: 0 })
 
   /** an app over one bead whose metadata the canned bd keeps, so a write shows on the next read */
-  function appFor(asks: unknown, metadata: Record<string, unknown> | null = { ask: ASK }, comments: unknown[] = []) {
+  function appFor(asks: unknown, metadata: Record<string, unknown> | null = { ask: ASK }, comments: unknown[] = [], status = 'open') {
     const calls: string[][] = []
     let meta = metadata
     let labels = ['needs-human']
     const record = () => ({
-      ...entry('repo-abc', 'open', meta ?? undefined).issue,
+      ...entry('repo-abc', status, meta ?? undefined).issue,
       labels,
     })
     const runner = async (args: string[]): Promise<RunResult> => {
@@ -264,6 +264,14 @@ describe('asks routes', () => {
     expect(postedAlready([note], 'human:tester', 'pass', new Date(Date.now() + 20 * 60_000))).toBe(false)
     expect((meta()?.['ask'] as { answered: { text: string } }).answered.text).toBe('pass')
     expect(labels()).toEqual(['from-human'])
+  })
+
+  it('refuses an answer on a closed bead, writing nothing, and says why', async () => {
+    const { app, calls } = appFor({}, { ask: ASK }, [], 'closed')
+    const res = await app.request(answer({ text: 'apply' }))
+    expect(res.status).toBe(409)
+    expect(((await res.json()) as { error: string }).error).toMatch(/is closed: reopen it to answer/)
+    expect(calls.some((a) => a[0] === 'update' || a[1] === 'add')).toBe(false)
   })
 
   it('refuses a bead with no question, an empty answer and an unknown via, writing nothing', async () => {

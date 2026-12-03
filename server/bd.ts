@@ -659,8 +659,15 @@ export class BeadsClient {
       // bd refuses to close an issue another actor holds; a close from the board is the human's
       // call, so it drops that claim first. only the assignee is forced, never blockers or gates
       const assignee = typeof current['assignee'] === 'string' ? current['assignee'] : ''
-      if (assignee && assignee !== this.actor) await this.run(['update', id, '--assignee', '', '--force'])
-      await this.run(['close', id, '--reason', reason?.trim() || 'closed from beadside'])
+      const dropped = assignee !== '' && assignee !== this.actor
+      if (dropped) await this.run(['update', id, '--assignee', '', '--force'])
+      try {
+        await this.run(['close', id, '--reason', reason?.trim() || 'closed from beadside'])
+      } catch (error) {
+        // a refused close (open children, a gate) leaves the bead exactly as it was
+        if (dropped) await this.run(['update', id, `--assignee=${assignee}`, '--force']).catch(() => undefined)
+        throw error
+      }
     } else if (status === 'deferred') {
       const args = ['defer', id]
       if (until) args.push('--until', until)
@@ -732,11 +739,12 @@ export class BeadsClient {
     await this.run(['update', id, metadataFlag(key, value)])
   }
 
-  /** `bd update <id> --due=<when>`; bd reads +1w, next monday, a date or an ISO timestamp */
+  /** `bd update <id> --due=<when>`; bd reads +1w, next monday, a date or an ISO timestamp, and an empty value clears it */
   async setDue(id: string, due: string): Promise<Issue> {
     assertId(id)
     // `--flag=value` form so a value can never be read as a flag of its own
-    await this.run(['update', id, `--due=${assertWhen(due, 'due')}`])
+    // an empty value takes the date off, as bd reads `--due=`
+    await this.run(['update', id, `--due=${due.trim() === '' ? '' : assertWhen(due, 'due')}`])
     return this.issue(id)
   }
 

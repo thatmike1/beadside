@@ -49,6 +49,7 @@ interface StoredIssue {
   close_reason?: string
   due_at?: string
   defer_until?: string
+  assignee?: string
   created_by?: string
   metadata?: Record<string, unknown>
 }
@@ -96,8 +97,17 @@ const SEED = [
   { id: 'e2e-stale', title: 'Sort the tool drawer', labels: ['house'], created_at: '2026-01-05T10:00:00Z', updated_at: '2026-01-06T10:00:00Z' },
   { id: 'e2e-thought', title: 'A pond, maybe', labels: ['idea'] },
   { id: 'e2e-close', title: 'Return the borrowed ladder', labels: ['house'] },
-  { id: 'e2e-snooze', title: 'Repaint the mailbox', labels: ['house'] },
+  { id: 'e2e-snooze', title: 'Repaint the mailbox', labels: ['house', 'needs-human'] },
   { id: 'e2e-reply', title: 'Fix the dripping tap', labels: ['house'] },
+  { id: 'e2e-epic', title: 'Plant the orchard', labels: ['garden'], issue_type: 'epic', assignee: 'agent:planter' },
+  {
+    id: 'e2e-closed-ask',
+    title: 'Which apple variety',
+    labels: ['garden'],
+    status: 'closed',
+    closed_at: day(-1),
+    metadata: { ask: { question: 'Early or late apples?', options: [{ k: 'early' }, { k: 'late' }] } },
+  },
 ]
 
 const CONFIG = {
@@ -120,6 +130,8 @@ function makeStore(): void {
     JSON.stringify({ issue_type: 'task', status: 'open', priority: 2, created_at: now, updated_at: now, description: '', ...b }),
   )
   bd(['import', '-'], `${lines.join('\n')}\n`)
+  // an epic with one open child: bd refuses to close it
+  bd(['create', 'Dig the first hole', '--parent', 'e2e-epic', '-t', 'task', '-l', 'garden'])
   // a reply waiting to be seen: the human's note, then an agent's answer
   bd(['comments', 'add', 'e2e-reply', `--author=${HUMAN}`, '--', 'is it the washer?'])
   bd(['comments', 'add', 'e2e-reply', '--author=agent:claude', '--', 'Yes, the washer. Swapped it.'])
@@ -318,6 +330,50 @@ async function run(): Promise<void> {
       const due = show('e2e-due').due_at ?? ''
       expect(due.startsWith('2027-01-1'), `due_at ${due}`)
       return `due_at ${due}`
+    })
+
+    await check('due cleared', async () => {
+      okStatus(await send(server, 'POST', '/api/issues/e2e-due/due', { due: null }), 'due clear')
+      const due = show('e2e-due').due_at
+      expect(!due, `due_at ${due}`)
+      return 'due_at gone'
+    })
+
+    await check('refused close leaves the bead as it was', async () => {
+      const before = show('e2e-epic')
+      expect(before.assignee === 'agent:planter', `seeded assignee ${before.assignee}`)
+      const refused = await send(server, 'POST', '/api/issues/e2e-epic/status', { status: 'closed' })
+      expect(refused.status !== 200, `closing an epic with an open child answered ${refused.status}`)
+      const after = show('e2e-epic')
+      expect(after.status === 'open' && after.assignee === 'agent:planter', `${after.status}, assignee ${after.assignee}`)
+      return `${refused.status} "${String(refused.json['error']).slice(0, 60)}…", still open, assignee ${after.assignee}`
+    })
+
+    await check('answer on a closed bead refused', async () => {
+      const before = comments('e2e-closed-ask').length
+      const refused = await send(server, 'POST', '/api/issues/e2e-closed-ask/ask/answer', { text: 'late' })
+      expect(refused.status === 409, `answered ${refused.status} ${JSON.stringify(refused.json)}`)
+      const ask = show('e2e-closed-ask').metadata?.['ask'] as { answered?: unknown } | undefined
+      expect(comments('e2e-closed-ask').length === before && !ask?.answered, 'something landed on the closed bead')
+      return `409, "${String(refused.json['error'])}", store unchanged`
+    })
+
+    await check('undo of a reopened snooze keeps its date', async () => {
+      const snoozed = show('e2e-snooze')
+      expect(snoozed.status === 'deferred' && snoozed.defer_until, `seeded by the defer check: ${snoozed.status} ${snoozed.defer_until}`)
+      okStatus(await send(server, 'POST', '/api/issues/e2e-snooze/status', { status: 'open' }), 'reopen')
+      // the undo the board sends: back to deferred with the date it had
+      okStatus(await send(server, 'POST', '/api/issues/e2e-snooze/status', { status: 'deferred', until: snoozed.defer_until }), 'undo')
+      const back = show('e2e-snooze')
+      expect(back.status === 'deferred' && Date.parse(back.defer_until ?? '') === Date.parse(snoozed.defer_until!), `${back.status} ${back.defer_until}`)
+      return `deferred until ${back.defer_until} again`
+    })
+
+    await check('snoozed beads wait on nobody', async () => {
+      const board = (await (await fetch(`${server.url}/api/board`)).json()) as { beads: { id: string; wait: string | null; snoozed: boolean }[] }
+      const bead = board.beads.find((b) => b.id === 'e2e-snooze')
+      expect(bead?.snoozed === true && bead.wait === null, JSON.stringify(bead))
+      return 'snoozed, no wait'
     })
 
     let captured = ''

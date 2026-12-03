@@ -252,6 +252,23 @@ describe('status transitions', () => {
     expect(write(b.calls)).toEqual([['close', 'repo-abc', '--reason', 'closed from beadside']])
   })
 
+  it('puts the claim back when bd refuses the close, so a refused close changes nothing', async () => {
+    const { runner, calls } = fake((args) =>
+      args[0] === 'show'
+        ? JSON.stringify([issueRecord({ assignee: 'agent:codex', issue_type: 'epic' })])
+        : args[0] === 'close'
+          ? { stdout: '', stderr: 'cannot close repo-abc: 1 open child issue(s); close children first', code: 1 }
+          : '',
+    )
+    const client = new BeadsClient('/repo', runner, { actor: 'human:alice' })
+    await expect(client.setStatus('repo-abc', 'closed')).rejects.toThrow(/open child/)
+    expect(write(calls)).toEqual([
+      ['update', 'repo-abc', '--assignee', '', '--force'],
+      ['close', 'repo-abc', '--reason', 'closed from beadside'],
+      ['update', 'repo-abc', '--assignee=agent:codex', '--force'],
+    ])
+  })
+
   it('defers, with --until when given', async () => {
     const a = clientFor('open')
     await a.client.setStatus('repo-abc', 'deferred')
@@ -313,13 +330,15 @@ describe('keep and due', () => {
     const { client, calls } = clientFor()
     await client.setDue('repo-abc', 'next monday')
     await client.setDue('repo-abc', '2026-10-10T22:00:00Z')
+    // an empty value takes the date off
+    await client.setDue('repo-abc', '')
     expect(calls.filter((args) => args[0] !== 'show')).toEqual([
       ['update', 'repo-abc', '--due=next monday'],
       ['update', 'repo-abc', '--due=2026-10-10T22:00:00Z'],
+      ['update', 'repo-abc', '--due='],
     ])
     const fresh = clientFor()
     await expect(fresh.client.setDue('repo-abc', 'x; rm -rf /')).rejects.toThrow(/invalid due/)
-    await expect(fresh.client.setDue('repo-abc', '')).rejects.toThrow(/invalid due/)
     await expect(fresh.client.keep('--force')).rejects.toThrow(/invalid issue id/)
     expect(fresh.calls).toEqual([])
   })

@@ -589,8 +589,9 @@ export function createBoard(config: AppConfig): Board {
     const id = c.req.param('id')
     const body = await readBody(c)
     const due = body['due']
-    if (typeof due !== 'string') throw new BdError('due must be a string')
-    const issue = await serialise(() => client.setDue(id, due))
+    // an empty string or null takes the date off
+    if (due !== null && typeof due !== 'string') throw new BdError('due must be a string or null')
+    const issue = await serialise(() => client.setDue(id, due ?? ''))
     return c.json({ issue })
   })
 
@@ -625,6 +626,8 @@ export function createBoard(config: AppConfig): Board {
     const clearLabels = clear === false ? [] : boardConfig.note.offerToClear
     await serialise(async () => {
       const { issue, comments } = await client.issueWithComments(id)
+      // an answer on a closed bead would land where no session looks
+      if (issue.status === 'closed') throw new BdError(`${id} is closed: reopen it to answer its question`, 409)
       const raw = rawAsk(issue['metadata'], asks.key)
       if (!raw || !parseAsk({ [asks.key]: raw }, asks.key)) throw new BdError(`${id} has no question stored`, 409)
       // a page from an older day may show a question a later hub reworded; it answers on that day's page
