@@ -214,6 +214,48 @@ describe('/api/board', () => {
     expect(views.at(-1)).toMatchObject({ who: 'you', headline: 'Go with the north bed.', rest: 'More below.' })
   })
 
+  it('keeps a seen marker when a kv read that started before it lands after it', async () => {
+    const store = fakeStore(seed())
+    // while `stall` is set, the next kv list answers what the store held when it started, once let go
+    let stall: { started: () => void; release: Promise<void> } | null = null
+    const runner: Runner = async (args) => {
+      const answer = await store.runner(args)
+      if (args[0] === 'kv' && args[1] === 'list' && stall) {
+        const { started, release } = stall
+        stall = null
+        started()
+        await release
+      }
+      return answer
+    }
+    const app = createApp({
+      client: new BeadsClient('/nowhere', runner, { actor: HUMAN.id }),
+      repo: { name: 'demo', path: '/nowhere' },
+      agentsview: null,
+      human: HUMAN,
+      token: TOKEN,
+      config,
+      device: 'desk',
+    })
+    const at = find(await board(app), 'demo-reply').reply!.at
+    // the board cache is fresh from here, so the next board read goes to kv only after a drop
+    let letGo = () => {}
+    const release = new Promise<void>((resolve) => {
+      letGo = resolve
+    })
+    const started = new Promise<void>((resolve) => {
+      stall = { started: resolve, release }
+    })
+    const reading = app.request('/api/board')
+    await started
+    expect((await app.request(post('/api/issues/demo-reply/seen', { at }))).status).toBe(200)
+    letGo()
+    await reading
+    const write = await app.request(post('/api/issues/demo-reply/labels', { add: ['house'] }))
+    const { waits } = (await write.json()) as { waits: { replySeen: boolean } }
+    expect(waits.replySeen).toBe(true)
+  })
+
   it('counts a marker another device stored, and ignores one older than the reply', async () => {
     const { app, kv } = boardApp()
     kv['beadside.seen.phone.demo-reply'] = '2026-11-28T09:30:00Z'

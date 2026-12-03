@@ -265,8 +265,12 @@ export function createBoard(config: AppConfig): Board {
     const started = kvGeneration
     // a store without kv support still shows the board, with every reply unseen
     const kv = await client.kvList(KV_PREFIX).catch(() => ({}))
-    if (started === kvGeneration) kvCache = { at: Date.now(), kv }
-    lastKv = kv
+    // a read that started before a kv write carries the store without it: it neither caches nor
+    // replaces the markers the write's answers read
+    if (started === kvGeneration) {
+      kvCache = { at: Date.now(), kv }
+      lastKv = kv
+    }
     return kv
   }
   // the board model is rebuilt only when the export or the seen markers it was built from change
