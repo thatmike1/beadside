@@ -481,7 +481,7 @@
   content: '';
   position: absolute;
   z-index: -1;
-  inset: -8px -12px;
+  inset: 0;
   border-radius: 14px;
   background: var(--reply-fill);
   animation: now-glow 1800ms ease-out both;

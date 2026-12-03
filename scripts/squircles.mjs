@@ -128,7 +128,7 @@ const FILLS = [
   ['.toast-dismiss', 9, 'focus'],
   ['.toast-card', 16],
   ['.note-sent', 22],
-  ['.now[data-fresh]::before', 20],
+  ['.now[data-fresh]::before', 18],
   ['.settings-close', 9, 'focus'],
   ['.reader-tools .id', 9, 'focus'],
 ]
@@ -161,7 +161,7 @@ const RINGS = [
   ['.lane-card.selected', 22, 2],
   ['.row.selected,\n.lane-rows .row.selected,\n.search-column .row.selected', 12, 1.5],
   ['.search-column .row.active', 12, 2, 'reply'],
-  // the reader's latest update: a white card on a hairline ring
+  // the reader's latest update: a passage inside a hairline ring
   ['.now', 18, 1, 'soft'],
 ]
 

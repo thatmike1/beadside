@@ -107,7 +107,7 @@
   border-radius: 22px;
 }
 .now[data-fresh]::before {
-  border-radius: 20px;
+  border-radius: 18px;
 }
 .settings-close {
   border-radius: 9px;
@@ -422,7 +422,7 @@
     clip-path: shape(from 0 22px, curve to 22px 0 with 0 1.87px / 1.87px 0, hline to calc(100% - 22px), curve to 100% 22px with calc(100% - 1.87px) 0 / 100% 1.87px, vline to calc(100% - 22px), curve to calc(100% - 22px) 100% with 100% calc(100% - 1.87px) / calc(100% - 1.87px) 100%, hline to 22px, curve to 0 calc(100% - 22px) with 1.87px 100% / 0 calc(100% - 1.87px), close);
   }
   .now[data-fresh]::before {
-    clip-path: shape(from 0 20px, curve to 20px 0 with 0 1.7px / 1.7px 0, hline to calc(100% - 20px), curve to 100% 20px with calc(100% - 1.7px) 0 / 100% 1.7px, vline to calc(100% - 20px), curve to calc(100% - 20px) 100% with 100% calc(100% - 1.7px) / calc(100% - 1.7px) 100%, hline to 20px, curve to 0 calc(100% - 20px) with 1.7px 100% / 0 calc(100% - 1.7px), close);
+    clip-path: shape(from 0 18px, curve to 18px 0 with 0 1.53px / 1.53px 0, hline to calc(100% - 18px), curve to 100% 18px with calc(100% - 1.53px) 0 / 100% 1.53px, vline to calc(100% - 18px), curve to calc(100% - 18px) 100% with 100% calc(100% - 1.53px) / calc(100% - 1.53px) 100%, hline to 18px, curve to 0 calc(100% - 18px) with 1.53px 100% / 0 calc(100% - 1.53px), close);
   }
   .settings-close {
     clip-path: shape(from 0 9px, curve to 9px 0 with 0 0.765px / 0.765px 0, hline to calc(100% - 9px), curve to 100% 9px with calc(100% - 0.765px) 0 / 100% 0.765px, vline to calc(100% - 9px), curve to calc(100% - 9px) 100% with 100% calc(100% - 0.765px) / calc(100% - 0.765px) 100%, hline to 9px, curve to 0 calc(100% - 9px) with 0.765px 100% / 0 calc(100% - 0.765px), close);
