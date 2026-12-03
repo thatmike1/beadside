@@ -618,19 +618,22 @@
   height: 84px;
 }
 
-/* the masthead's last word: live when the board follows the store, else when it last read */
-.freshness[data-live]::before {
+/* the masthead's last word: live when the board follows the store, else when it last read. the
+   dot sits in the line beside its word, so it keeps clear of the settings button whatever stacks
+   above it */
+.fresh-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.freshness[data-live] .fresh-word::before {
   content: '';
-  position: absolute;
-  left: -13px;
-  bottom: 5px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--try, #2f7d4f);
 }
 .freshness[data-live] {
-  position: relative;
   color: var(--ink-2);
   font-weight: 600;
 }
