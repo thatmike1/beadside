@@ -161,3 +161,16 @@ export function validPick(value: string, now: Date): boolean {
   const year = Number(m[1])
   return year >= now.getFullYear() - 1 && year <= now.getFullYear() + 10 && !Number.isNaN(Date.parse(value))
 }
+
+/**
+ * the due part of a loose-ends line, overdue and due this week counted apart: one bead three
+ * weeks late is "1 overdue", never "1 due this week, 1 overdue"
+ */
+export function dueWords(due: { dueState: 'overdue' | 'soon' }[]): string[] {
+  const overdue = due.filter((b) => b.dueState === 'overdue').length
+  const soon = due.length - overdue
+  const parts: string[] = []
+  if (overdue) parts.push(`${overdue} overdue`)
+  if (soon) parts.push(`${soon} due this week`)
+  return parts
+}

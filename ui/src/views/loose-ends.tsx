@@ -9,7 +9,7 @@ import { DatePick } from '../components/due-controls'
 import { plural } from '../format'
 import { useHeldList } from '../held-list'
 import { HomeIcon } from '../home-mark'
-import { dueState, dueText, settledText, STALE_CLOSE_REASON, untouchedText, type LooseAction } from '../loose-ends'
+import { dueState, dueText, dueWords, settledText, STALE_CLOSE_REASON, untouchedText, type LooseAction } from '../loose-ends'
 import type { Model } from '../model'
 import { READ_ONLY_WHY } from '../read-only'
 import { useLooseEnds } from '../use-loose-ends'
@@ -17,20 +17,20 @@ import { writes, type WriteResult } from '../writes'
 import { Clear, useCleared } from '../components/clear'
 
 /** the two counts the front page's quiet line needs, and whether today's picks are known yet */
-export function useLooseEndCounts(model: Model): { due: number; overdue: number; stale: number; ready: boolean } {
+export function useLooseEndCounts(model: Model): { due: number; overdue: number; soon: number; dueWords: string[]; stale: number; ready: boolean } {
   const ends = useLooseEnds(model.board.beads, { readOnly: model.board.readOnly })
-  return { due: ends.due.length, overdue: ends.due.filter((b) => b.dueState === 'overdue').length, stale: ends.stale.length, ready: ends.ready }
+  const overdue = ends.due.filter((b) => b.dueState === 'overdue').length
+  return { due: ends.due.length, overdue, soon: ends.due.length - overdue, dueWords: dueWords(ends.due), stale: ends.stale.length, ready: ends.ready }
 }
 
 /**
- * one quiet line for the front page: "2 due this week, 3 stale to look at". nothing when there
+ * one quiet line for the front page: "1 overdue, 2 due this week, 3 stale to look at". nothing when there
  * is nothing. the lead places it under the statement
  */
 export function LooseEndsLine({ model, onGo }: { model: Model; onGo: () => void }) {
-  const { due, overdue, stale, ready } = useLooseEndCounts(model)
+  const { due, dueWords: words, stale, ready } = useLooseEndCounts(model)
   if (!ready || (due === 0 && stale === 0)) return null
-  const parts: string[] = []
-  if (due) parts.push(overdue ? `${due} due this week, ${overdue} overdue` : `${due} due this week`)
+  const parts = [...words]
   if (stale) parts.push(`${stale} stale to look at`)
   return (
     <button type="button" className="loose-line" onClick={onGo}>
@@ -79,6 +79,7 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
   const dueCount = ends.due.length
   const staleCount = ends.stale.length
   const overdue = ends.due.filter((b) => b.dueState === 'overdue').length
+  const soon = dueCount - overdue
 
   return (
     <div className="loose-view">
@@ -88,9 +89,15 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
             <span className="all-clear">{ends.ready ? 'No loose ends today.' : 'Looking for loose ends…'}</span>
           ) : (
             <>
-              {dueCount > 0 && (
+              {overdue > 0 && (
                 <span className="n w-due">
-                  <Roll value={dueCount} /> due this week
+                  <Roll value={overdue} /> overdue
+                </span>
+              )}
+              {overdue > 0 && soon > 0 && (staleCount > 0 ? ', ' : ' and ')}
+              {soon > 0 && (
+                <span className="n w-due">
+                  <Roll value={soon} /> due this week
                 </span>
               )}
               {dueCount > 0 && staleCount > 0 && ' and '}
@@ -104,7 +111,6 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
           )}
         </h1>
         <p>
-          {overdue > 0 ? `${plural(overdue, 'bead')} already past ${overdue === 1 ? 'its' : 'their'} date. ` : ''}
           One click each; a row you settle stays put, dimmed, and the note at the bottom can undo it.
         </p>
         {readOnly && <p className="write-notice refused">{READ_ONLY_WHY}</p>}
@@ -114,8 +120,14 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
           <header className="lane-head">
             <Roll value={dueCount} className="lane-count" />
             <span className="lane-name">
-              <h2>Due this week</h2>
-              <p className="takeaway">{dueCount ? 'overdue first, then by date. +1w and +2w count from today' : dueCleared ? 'cleared just now' : 'nothing in the next seven days'}</p>
+              <h2>{overdue > 0 ? (soon > 0 ? 'Overdue and due this week' : 'Overdue') : 'Due this week'}</h2>
+              <p className="takeaway">
+                {dueCount
+                  ? `${overdue > 0 && soon > 0 ? `${dueWords(ends.due).join(', ')}: overdue first, then by date` : 'by date'}. +1w and +2w count from today`
+                  : dueCleared
+                    ? 'cleared just now'
+                    : 'nothing in the next seven days'}
+              </p>
             </span>
           </header>
           <div className="loose-rows">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BeadSummary } from './board-types'
-import { dailyPicks, dueState, isStale, looseEnds, localDay } from './loose-ends'
+import { dailyPicks, dueState, dueWords, isStale, looseEnds, localDay } from './loose-ends'
 
 const now = new Date(2026, 11, 3, 9, 0) // 3 Dec 2026, 09:00 local
 
@@ -29,6 +29,8 @@ const bead = (id: string, extra: Partial<BeadSummary> = {}): BeadSummary => ({
   question: null,
   thought: false,
   readyToTry: false,
+  snoozed: false,
+  shipped: null,
   filedBy: { kind: 'you', name: '' },
   unreadNote: false,
   pictures: [],
@@ -93,5 +95,19 @@ describe('looseEnds', () => {
 
   it('names the local day', () => {
     expect(localDay(now)).toBe('2026-12-03')
+  })
+})
+
+describe('dueWords', () => {
+  it('counts overdue and due this week apart', () => {
+    expect(dueWords([{ dueState: 'overdue' }])).toEqual(['1 overdue'])
+    expect(dueWords([{ dueState: 'soon' }, { dueState: 'soon' }])).toEqual(['2 due this week'])
+    expect(dueWords([{ dueState: 'overdue' }, { dueState: 'soon' }, { dueState: 'soon' }])).toEqual(['1 overdue', '2 due this week'])
+    expect(dueWords([])).toEqual([])
+  })
+
+  it('words one bead three weeks late as overdue only', () => {
+    const late = bead('late', { due: new Date(2026, 10, 12).toISOString() })
+    expect(dueWords(looseEnds([late], now, []).due)).toEqual(['1 overdue'])
   })
 })
