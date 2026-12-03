@@ -1,7 +1,7 @@
 // the shell: masthead with search, the current view, and the reader beside it
 import { Search, X } from 'lucide-react'
 import { useIsFetching } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useBoard } from './api'
 import { useLive } from './live'
 import { LightboxProvider } from './components/lightbox'
@@ -48,6 +48,13 @@ export function App() {
   useEffect(() => {
     window.scrollTo({ top: 0 })
   }, [route.view, route.arg])
+
+  // so do search results, however search was opened: they take the view's place under the sticky
+  // masthead, and a board scrolled far down would leave them starting above the screen
+  const searching = route.q.trim().length > 0
+  useLayoutEffect(() => {
+    if (searching) window.scrollTo({ top: 0 })
+  }, [searching])
 
   // the box leads, the hash follows a beat behind, so typing never waits on history
   useEffect(() => {
@@ -135,7 +142,6 @@ export function App() {
     )
   }
 
-  const searching = route.q.trim().length > 0
   const selected = route.bead
   let view: React.ReactNode
   if (searching) view = <SearchView query={route.q} model={model} selected={selected} onOpen={open} />

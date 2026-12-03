@@ -423,6 +423,21 @@ describe('the run-through', () => {
   })
 })
 
+describe('search', () => {
+  it('brings the page to its top when / opens search on a board scrolled down', async () => {
+    await mount('#/')
+    const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }))
+    })
+    expect(document.activeElement?.id).toBe('search-box')
+    await type(one('#search-box') as HTMLInputElement, 'fence')
+    await until(() => window.location.hash.includes('q=fence'), 'the search in the address')
+    await settle()
+    expect(scrolled).toHaveBeenCalledWith({ top: 0 })
+  })
+})
+
 describe('the run-through ticks', () => {
   it('keeps the steps ticked on a check after another check is looked at', async () => {
     for (const id of ['demo-t', 'demo-u']) {
