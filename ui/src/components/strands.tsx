@@ -2,7 +2,8 @@
 // beads with no home on one last strand. left of the knot is what waits on you; just right of it
 // sit the ready-to-try beads, drawn as green diamonds; then work in motion, open work, and parked
 // beads as small dots. hover a bead for its state, click it to read, click a home to open it
-import { useState } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { pictureUrl } from '../api'
 import type { BeadSummary } from '../board-types'
 import { ago, plural } from '../format'
@@ -82,6 +83,8 @@ export function Strands({
   wide?: boolean
 }) {
   const [tip, setTip] = useState<Tip | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const cont = useContinued(root, wide)
   const groups: { key: string; title: string; note: string; color: string | null; homes: Home[] }[] = model.lanes.map((lane) => ({
     key: lane.label,
     title: lane.label,
@@ -93,12 +96,20 @@ export function Strands({
   if (unlaned.length) groups.push({ key: '_unlaned', title: 'no lane', note: 'homes with no money-proximity label', color: null, homes: [...unlaned] })
   for (const group of groups) group.homes.sort((a, b) => membersOf(b).length - membersOf(a).length || a.title.localeCompare(b.title))
 
-  const strand = (home: Home) => (
-    <Strand key={home.id} home={home} members={membersOf(home)} selected={selected} onOpen={onOpen} onHome={onHome} onTip={setTip} wide={wide} />
+  const strand = (home: Home, lane?: string) => (
+    <Fragment key={home.id}>
+      {lane && cont.has(home.id) && (
+        <header className="strand-lane-head cont" aria-hidden="true">
+          <h3>{lane}</h3>
+          <span className="takeaway">continued</span>
+        </header>
+      )}
+      <Strand home={home} members={membersOf(home)} selected={selected} onOpen={onOpen} onHome={onHome} onTip={setTip} wide={wide} />
+    </Fragment>
   )
 
   return (
-    <div className={`strands ${wide ? 'wide' : ''}`} onMouseLeave={() => setTip(null)}>
+    <div ref={root} className={`strands ${wide ? 'wide' : ''}`} onMouseLeave={() => setTip(null)}>
       <ul className="legend" aria-label="How beads are drawn">
         <li>
           <span className="sb k-call" style={{ ['--h' as string]: 'var(--ink-2)' }}>
@@ -159,7 +170,7 @@ export function Strands({
                 <b>{members.length}</b>
               </span>
             </header>
-            {group.homes.map(strand)}
+            {group.homes.map((home) => strand(home, group.title))}
           </section>
         )
       })}
@@ -202,7 +213,7 @@ function Strand({
     <StrandBead key={member.bead.id} member={member} home={home} title={title} selected={selected === member.bead.id} onOpen={onOpen} onTip={onTip} />
   )
   return (
-    <div className={`strand ${holds ? 'holds-selected' : ''}`} style={{ ['--h' as string]: home.mark.color }}>
+    <div className={`strand ${holds ? 'holds-selected' : ''}`} data-home={home.id} style={{ ['--h' as string]: home.mark.color }}>
       <button type="button" className="strand-name" onClick={() => onHome(home.id)} title={`Open ${title}`}>
         <HomeIcon mark={home.mark} size="small" />
         <span className="strand-title">{title}</span>
@@ -276,6 +287,62 @@ function StrandLatest({ home, members, onOpen }: { home: Home; members: Member[]
   )
 }
 
+/**
+ * maximized, the lanes flow through newspaper columns, and a long lane breaks into the next one.
+ * returns the homes whose strand opens a column partway through a lane, so they can carry the
+ * lane's name again. found by measuring after layout: a strand that sits left or right of the one
+ * before it in its lane has moved to a new column. adding a heading can move the break, so it
+ * measures again until nothing changes, a few passes at most
+ */
+function useContinued(ref: RefObject<HTMLDivElement | null>, enabled: boolean): Set<string> {
+  const [cont, setCont] = useState<Set<string>>(() => new Set())
+  const passes = useRef(0)
+  const measure = useRef<() => void>(() => {})
+  measure.current = () => {
+    const el = ref.current
+    if (!el || !enabled) return
+    const next = new Set<string>()
+    for (const lane of el.querySelectorAll<HTMLElement>('.strand-lane')) {
+      let before: number | null = null
+      for (const strand of lane.querySelectorAll<HTMLElement>(':scope > .strand')) {
+        // a strand that already carries a heading is measured where its heading starts
+        const head = strand.previousElementSibling?.classList.contains('cont') ? strand.previousElementSibling : strand
+        const left = head.getBoundingClientRect().left
+        if (before !== null && Math.abs(left - before) > 24 && strand.dataset.home) next.add(strand.dataset.home)
+        before = strand.getBoundingClientRect().left
+      }
+    }
+    setCont((now) => {
+      if (now.size === next.size && [...next].every((id) => now.has(id))) return now
+      if (passes.current++ > 4) return now
+      return next
+    })
+  }
+  useLayoutEffect(() => {
+    measure.current()
+  })
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !enabled) return
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        passes.current = 0
+        measure.current()
+      })
+    })
+    observer.observe(el)
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [ref, enabled])
+  return enabled ? cont : EMPTY
+}
+
+const EMPTY = new Set<string>()
+
 const TIP_W = 360
 
 function StrandTip({ tip }: { tip: Tip }) {
@@ -284,7 +351,9 @@ function StrandTip({ tip }: { tip: Tip }) {
   // keep the whole tip on screen: never the cause of a sideways scroll
   const left = Math.min(Math.max(tip.x, TIP_W / 2 + 12), window.innerWidth - TIP_W / 2 - 12)
   const wait = bead.wait ? WAIT_COPY[bead.wait] : null
-  return (
+  // on the body: maximized, the strands sit in a zoomed column, and a fixed box inside a zoomed
+  // one is placed and sized in its zoomed space, away from the screen point the bead reports
+  return createPortal(
     <div className={`strand-tip ${tip.below ? 'below' : ''}`} role="tooltip" style={{ left, top: tip.y, ['--h' as string]: tip.mark.color }}>
       {picture && <img src={pictureUrl(picture.key, 480)} alt="" />}
       <b>{bead.title}</b>
@@ -294,6 +363,7 @@ function StrandTip({ tip }: { tip: Tip }) {
         {tip.home}, moved {ago(activity(bead))}
         {bead.pictureTotal > 1 ? `, ${plural(bead.pictureTotal, 'picture')}` : ''}
       </small>
-    </div>
+    </div>,
+    document.body,
   )
 }

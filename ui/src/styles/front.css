@@ -552,6 +552,13 @@
 .strands.wide .strand-lane-head {
   break-after: avoid;
 }
+/* a lane that runs on into the next column names itself again at the top of it */
+.strands.wide .strand-lane-head.cont {
+  border-bottom-width: 1px;
+}
+.strand-lane-head.cont h3 {
+  font-size: 17px;
+}
 .strands.wide .strand {
   break-inside: avoid;
 }
