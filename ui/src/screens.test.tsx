@@ -9,6 +9,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './app'
+import { forgetDrafts } from './components/reader'
 import type { BeadDetail, BeadSummary, BoardPayload, CommentView, WaitFields } from './board-types'
 import { queryClient } from './query'
 import { fakeBead } from './test-beads'
@@ -274,6 +275,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(record)
   queryClient.clear()
   toasts.dismiss()
+  forgetDrafts()
 })
 
 afterEach(async () => {
@@ -310,6 +312,29 @@ describe('the reader', () => {
     await go('#/?b=demo-b')
     await until(() => text('.reader-title').startsWith('Fix the gate') && !!host.querySelector('.note-box textarea'), 'b again')
     expect((one('.note-box textarea') as HTMLTextAreaElement).value).toBe('oil the hinge')
+  })
+
+  it('keeps an unticked clear unticked after another bead, and the note then leaves the label on', async () => {
+    await mount('#/?b=demo-a')
+    await until(() => !!host.querySelector('.clear-toggle input'), 'the clear box of a')
+    const box = () => one('.clear-toggle input') as HTMLInputElement
+    expect(box().checked).toBe(true)
+    await click(box())
+    expect(box().checked).toBe(false)
+    await type(one('.note-box textarea') as HTMLTextAreaElement, 'not yet, still thinking')
+
+    await go('#/?b=demo-b')
+    await until(() => text('.reader-title').startsWith('Fix the gate'), 'b in the reader')
+    await go('#/?b=demo-a')
+    await until(() => text('.reader-title').startsWith('Paint the fence') && !!host.querySelector('.clear-toggle input'), 'a again')
+    expect(box().checked).toBe(false)
+    expect(text('.note-box')).not.toContain('needs-human comes off')
+
+    await click(button('Send note'))
+    await until(() => sent.some((w) => w.path.endsWith('/comment')), 'the note sent')
+    expect((sent.find((w) => w.path.endsWith('/comment'))!.body as { clear?: boolean }).clear).toBe(false)
+    expect(store.beads.get('demo-a')!.labels).toContain('needs-human')
+    await settle()
   })
 
   it('shows a note with clear at once: latest, no clear offered again, the lane row leaves', async () => {
@@ -375,6 +400,26 @@ describe('the run-through', () => {
     expect(toasts.get()?.message).toContain(`“${first}”`)
     await until(() => text('.run-title') !== first && text('.run-title') !== '', 'the next check')
     expect(all('.run-title')).toHaveLength(1)
+  })
+
+  it('keeps an unsent verdict note on its check while another check is looked at', async () => {
+    await mount('#/try')
+    await until(() => !!host.querySelector('.run-title'), 'the first check')
+    const first = text('.run-title')
+    await click(button(/^Still broken/, one('.verdicts')))
+    await until(() => !!host.querySelector('.verdict-note textarea'), 'the note box')
+    await type(one('.verdict-note textarea') as HTMLTextAreaElement, 'the lamp stays dark')
+
+    await click(all('.run-item').find((r) => !r.classList.contains('on'))!)
+    await until(() => text('.run-title') !== first && text('.run-title') !== '', 'the other check')
+    // the other check has no note of its own open
+    expect(button(/^Still broken/, one('.verdicts')).textContent).not.toContain('Send')
+
+    await click(all('.run-item').find((r) => !r.classList.contains('on'))!)
+    await until(() => text('.run-title') === first, 'the first check again')
+    expect((one('.verdict-note textarea') as HTMLTextAreaElement).value).toBe('the lamp stays dark')
+    expect(button(/Still broken/, one('.verdicts')).textContent).toContain('Send')
+    expect(sent.filter((w) => w.path.endsWith('/try/verdict'))).toEqual([])
   })
 })
 

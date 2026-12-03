@@ -7,7 +7,7 @@ import { pictureUrl, prefetchDetail, useDetail } from '../api'
 import { writes, type WriteResult } from '../writes'
 import type { BeadSummary } from '../board-types'
 import { useLightbox } from '../components/lightbox'
-import { VerdictNote } from '../components/reader'
+import { useDraft, VerdictNote } from '../components/reader'
 import { KitList, shippedText, TryFacts } from '../components/try-kit'
 import { ago, plural } from '../format'
 import { useHeldList } from '../held-list'
@@ -49,8 +49,6 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
   const readOnly = model.board.readOnly
   const [currentId, setCurrentId] = useState<string | null>(null)
   const [given, setGiven] = useState<Record<string, Verdict>>({})
-  const [asking, setAsking] = useState<NoteVerdict | null>(null)
-  const [note, setNote] = useState('')
   // verdicts on their way: bd takes seconds per verdict, so the run moves on at once and the
   // write finishes behind it. a failed one loses its mark and keeps its note for another go
   const [inFlight, setInFlight] = useState<Record<string, true>>({})
@@ -61,6 +59,12 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
   const found = tries.findIndex((b) => b.id === currentId)
   const index = found >= 0 ? found : 0
   const current: BeadSummary | undefined = tries[index]
+  // the open note and its words are the reader's own drafts for the check, by bead: looking at
+  // another check and coming back finds them, and so does opening the bead in the reader
+  const [askingDraft, setAskingDraft] = useDraft(`verdict-asking:${current?.id ?? ''}`)
+  const asking = (askingDraft || null) as NoteVerdict | null
+  const setAsking = (verdict: NoteVerdict | null) => setAskingDraft(verdict ?? '')
+  const [note, setNote] = useDraft(`verdict-note:${current?.id ?? ''}`)
   // the bead on screen right now, for writes that finish after you moved on
   const shownId = useRef<string | undefined>(current?.id)
   shownId.current = current?.id
@@ -76,10 +80,7 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
   const goTo = (at: number) => {
     const bead = tries[Math.max(0, Math.min(at, tries.length - 1))]
     if (!bead || bead.id === current?.id) return
-    const failure = failures[bead.id]
     setCurrentId(bead.id)
-    setAsking(failure?.verdict ?? null)
-    setNote(failure?.note ?? '')
   }
 
   const give = async (verdict: Verdict) => {
@@ -121,11 +122,9 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
       const back = step.verdict === 'works' ? null : step.verdict
       setGiven(({ [bead.id]: _, ...rest }) => rest)
       setFailures((f) => ({ ...f, [bead.id]: { result, verdict: back, sent: step.verdict, note: step.note ?? '' } }))
-      // still on it: put the note back where it was
-      if (shownId.current === bead.id) {
-        setAsking(back)
-        setNote(step.note ?? '')
-      }
+      // the note goes back on its check, shown or not, unless something was typed there since
+      if (back) setAsking(back)
+      setNote((now) => now || (step.note ?? ''))
     }
   }
 

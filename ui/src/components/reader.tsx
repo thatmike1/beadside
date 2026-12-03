@@ -39,6 +39,12 @@ const subscribeDrafts = (listener: () => void) => {
   }
 }
 
+/** every draft dropped: a test starts each case with empty boxes */
+export function forgetDrafts() {
+  drafts.clear()
+  for (const listener of draftListeners) listener()
+}
+
 /** a draft that outlives its box; a write that answers after the bead was left still lands in it */
 export function useDraft(key: string): [string, (next: string | ((now: string) => string)) => void] {
   const text = useSyncExternalStore(subscribeDrafts, () => drafts.get(key) ?? '')
@@ -230,8 +236,11 @@ function ReaderBody({
   // your latest note carries the read marker, wherever it sits
   const noteId = [...detail.comments].reverse().find((c) => c.who === 'you')?.id ?? null
   const read = (c: CommentView) => (c.id === noteId && !summary.unreadNote ? detail.noteRead : null)
-  // the note box and the ask share whether the waiting labels come off; on, as on master
-  const [clear, setClear] = useState(true)
+  // the note box and the ask share whether the waiting labels come off; on, as on master. the choice
+  // is kept per bead beside the drafts, so a box unticked here is still unticked after another bead
+  const [keeping, setKeeping] = useDraft(`keep-labels:${summary.id}`)
+  const clear = keeping === ''
+  const setClear = (on: boolean) => setKeeping(on ? '' : 'keep')
   const readOnly = model.board.readOnly
   // the bead as the screen shows it now: a write's patch lands here before the detail is read again
   const shown = model.byId.get(summary.id) ?? summary
