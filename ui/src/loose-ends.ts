@@ -93,6 +93,8 @@ export interface LooseEnds {
   stale: BeadSummary[]
   /** every stale bead, for a count */
   staleTotal: number
+  /** how many beads were picked today, settled ones included */
+  picked: number
 }
 
 /** the loose ends on a board, given today's picks */
@@ -110,6 +112,7 @@ export function looseEnds(beads: BeadSummary[], now: Date, picks: string[]): Loo
     due,
     stale: picks.map((id) => byId.get(id)).filter((b): b is BeadSummary => b !== undefined),
     staleTotal: stale.length,
+    picked: picks.length,
   }
 }
 

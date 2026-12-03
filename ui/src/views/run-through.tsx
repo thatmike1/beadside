@@ -12,6 +12,7 @@ import { ago, plural } from '../format'
 import { useHeldList } from '../held-list'
 import { HomeIcon } from '../home-mark'
 import type { Model } from '../model'
+import { useMotion } from '../settings'
 import { READ_ONLY_WHY, writeTitle } from '../read-only'
 import { pressVerdict, type NoteVerdict } from '../verdict-step'
 
@@ -58,6 +59,7 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
   const shownId = useRef<string | undefined>(current?.id)
   shownId.current = current?.id
 
+  const motion = useMotion()
   const goTo = (at: number) => {
     const bead = tries[Math.max(0, Math.min(at, tries.length - 1))]
     if (!bead || bead.id === current?.id) return
@@ -142,6 +144,13 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
   }
   const done = tries.filter((b) => given[b.id] && given[b.id] !== 'skip').length
 
+  // on a phone the list sits under the check, so a pick brings the check back into view
+  const pick = (i: number) => {
+    goTo(i)
+    if (!window.matchMedia('(max-width: 900px)').matches) return
+    requestAnimationFrame(() => document.querySelector('.run-one')?.scrollIntoView({ block: 'start', behavior: motion === 'full' ? 'smooth' : 'auto' }))
+  }
+
   return (
     <div className="run">
       <aside className="run-list" aria-label="Everything ready to try">
@@ -163,7 +172,7 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
                 <button
                   type="button"
                   className={`run-item ${i === index ? 'on' : ''} ${verdict ? `v-${verdict}` : ''} ${gone ? 'v-gone' : ''} ${inFlight[bead.id] ? 'sending' : ''} ${failures[bead.id] ? 'v-failed' : ''}`}
-                  onClick={() => goTo(i)}
+                  onClick={() => pick(i)}
                   title={gone ? 'settled somewhere else since this sitting started' : undefined}
                 >
                   <HomeIcon mark={model.markOf(bead.id)} size="small" />

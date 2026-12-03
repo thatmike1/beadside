@@ -159,13 +159,15 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
                   ? `${plural(ends.staleTotal, 'bead')} untouched for 30 days or more. Three a day, so the old pile gets a look without becoming one`
                   : staleCleared
                     ? 'cleared just now; three more tomorrow'
-                    : 'nothing picked today'}
+                    : ends.picked > 0
+                      ? 'today’s are settled; three more tomorrow'
+                      : 'nothing untouched for 30 days'}
               </p>
             </span>
           </header>
           <div className="loose-rows">
             {!ends.ready && <p className="lane-empty quiet">Picking today’s three…</p>}
-            {ends.ready && stale.rows.length === 0 && <Clear cleared={staleCleared} empty="No stale picks today." />}
+            {ends.ready && stale.rows.length === 0 && <Clear cleared={staleCleared} empty={ends.picked > 0 ? 'All of today’s are settled.' : 'Nothing has gone stale.'} />}
             {stale.rows.map((bead) => {
               const mark = settled(bead.id)
               const gone = stale.left.has(bead.id)

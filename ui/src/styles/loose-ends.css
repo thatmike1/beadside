@@ -45,7 +45,8 @@
 }
 @media (max-width: 1100px) {
   .loose-wall,
-  .loose-wall:is(.due-empty, .stale-empty) {
+  .loose-wall:is(.due-empty, .stale-empty),
+  .loose-wall.due-empty.stale-empty {
     grid-template-columns: minmax(0, 1fr);
   }
 }
