@@ -10,6 +10,7 @@ import { MaxPanel } from '../components/max-panel'
 import { Moved } from '../components/moved'
 import { Roll } from '../components/roll'
 import { Strands } from '../components/strands'
+import { useFill } from '../fill'
 import { plural } from '../format'
 import { WAIT_COPY, type Model } from '../model'
 import { usePresence } from '../presence'
@@ -99,10 +100,23 @@ export function Front(props: Nav & { max: Maxed | null; onMax: (which: Maxed) =>
           onRestore={onRestore}
           head={<SideHead model={model} side={side} setSide={setSide} />}
         >
-          <div key={side}>{side === 'strands' ? <Strands {...nav} wide /> : <Moved {...nav} wide />}</div>
+          <SideFill key={side} side={side}>
+            {side === 'strands' ? <Strands {...nav} wide /> : <Moved {...nav} wide />}
+          </SideFill>
         </MaxPanel>
       )}
     </>
+  )
+}
+
+/** the strands, maximized, fill the panel the way the lane cards do; what moved is a long feed and keeps its grid */
+function SideFill({ side, children }: { side: Side; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useFill(ref, { minCol: 560, maxCol: 1060, baseCol: 680, maxZoom: 1.3, gap: 64, count: 99 }, side === 'strands')
+  return (
+    <div ref={ref} className={side === 'strands' ? 'side-fill' : undefined}>
+      {children}
+    </div>
   )
 }
 
@@ -326,6 +340,9 @@ function MaxLane({ kind, beads, model, selected, onOpen, onRestore }: Nav & { ki
   const waiting = laneCount(model, beads, kind)
   const cleared = useCleared(waiting)
   const pictures = beads.reduce((n, b) => n + b.pictureTotal, 0)
+  const cards = useRef<HTMLDivElement>(null)
+  // cards grow wider and their text larger when few of them leave the panel half empty
+  useFill(cards, { minCol: 400, maxCol: 860, baseCol: 520, maxZoom: 1.4, growZoom: 1.75, gap: 14, count: Math.max(1, present.length) })
   return (
     <MaxPanel
       which={kind}
@@ -348,7 +365,7 @@ function MaxLane({ kind, beads, model, selected, onOpen, onRestore }: Nav & { ki
       {present.length === 0 ? (
         <Clear cleared={cleared} />
       ) : (
-        <div className="lane-cards">
+        <div className="lane-cards" ref={cards}>
           {present.map(({ item: bead, key, leaving }) => (
             <div key={key} className="lane-card-slot" data-leaving={leaving || undefined} data-read={model.readReplies.has(bead.id) || undefined} inert={leaving || undefined}>
               <LaneCard bead={bead} model={model} selected={selected === bead.id} onOpen={onOpen} />

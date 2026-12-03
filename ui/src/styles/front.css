@@ -378,10 +378,12 @@
   background: var(--paper-2);
 }
 
-/* the cards: newspaper columns, as many as the width holds, read down then across */
+/* the cards: newspaper columns, read down then across. how many, and how large the type, is
+   picked to fill the panel (fill.ts): few cards on a wide screen get wide columns and big text */
 .lane-cards {
-  columns: 440px;
+  column-count: var(--cols, 1);
   column-gap: 14px;
+  zoom: var(--zoom, 1);
 }
 .lane-card-slot {
   break-inside: avoid;
@@ -544,6 +546,13 @@
 .strands.wide {
   columns: 680px;
   column-gap: 64px;
+}
+.side-fill {
+  zoom: var(--zoom, 1);
+}
+.side-fill .strands.wide {
+  columns: auto;
+  column-count: var(--cols, 1);
 }
 .strands.wide .legend {
   column-span: all;
