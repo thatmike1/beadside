@@ -1,5 +1,6 @@
 // the writes against a fake server: the token on every write, the board patched at once, undo
 // sending the inverse, a restarted server's new token, and the read-only refusal
+import { notifyManager, QueryObserver } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BoardPayload, BeadSummary } from './board-types'
 import { keys, queryClient } from './query'
@@ -356,6 +357,33 @@ describe('writes', () => {
         expect(queryClient.getQueryData<{ summary: BeadSummary }>(keys.bead('demo-a'))!.summary).toEqual(was)
       })
     }
+
+    it('tells the screen before the toast: a board subscriber hears the restore first', async () => {
+      const order: string[] = []
+      const observer = new QueryObserver<BoardPayload>(queryClient, { queryKey: keys.board, enabled: false })
+      // the way useQuery hears it: through the notify manager's batch, a task after the change
+      const stopBoard = observer.subscribe(
+        notifyManager.batchCalls(() => {
+          const status = queryClient.getQueryData<BoardPayload>(keys.board)?.beads[0]?.status
+          if (status === 'open' && order.includes('patched')) order.push('restored')
+          if (status === 'closed') order.push('patched')
+        }),
+      )
+      const stopToast = toasts.subscribe(() => {
+        if (toasts.get()?.tone === 'error') order.push('toast')
+      })
+      refuse = { status: 409, error: 'It has an open bead under it.' }
+      const wall = opening()
+      gate = wall.promise
+      const closing = writes.close(ref)
+      // the patch reaches the screen while the store still works on it
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      wall.open()
+      await closing
+      stopBoard()
+      stopToast()
+      expect(order.filter((step, i) => step !== order[i - 1])).toEqual(['patched', 'restored', 'toast'])
+    })
 
     it('and so does a refused undo', async () => {
       await writes.priority(ref, 0)

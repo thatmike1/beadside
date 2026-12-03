@@ -6,7 +6,7 @@
 // `writes.*` work anywhere; `useWrites()` gives the same functions as react-query mutations, with
 // `pending` while one runs
 
-import { useMutation } from '@tanstack/react-query'
+import { notifyManager, useMutation } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import * as api from './api'
 import { ApiError, type Status, type Verdict } from './api'
@@ -208,11 +208,19 @@ interface Inverse {
   optimistic?: Partial<BeadSummary>
 }
 
+/**
+ * resolves once the query cache has handed react every change made so far. it tells its
+ * subscribers a task later, so a toast raised at once would speak over a screen that still shows
+ * the patch a failure just took back
+ */
+export const painted = (): Promise<void> => new Promise((resolve) => notifyManager.schedule(resolve))
+
 async function run(spec: Spec): Promise<WriteResult> {
   inFlight += 1
   toasts.saving(spec.saving)
   try {
     const answer = await holding(spec.id, spec.optimistic, spec.call)
+    await painted()
     inFlight -= 1
     const message = typeof spec.message === 'function' ? spec.message(answer) : spec.message
     const inverse = spec.undo?.(answer) ?? null
@@ -222,6 +230,7 @@ async function run(spec: Spec): Promise<WriteResult> {
     else toasts.show(message)
     return { saved: true, message, readOnly: false }
   } catch (error) {
+    await painted()
     inFlight -= 1
     const result = failure(error)
     toasts.fail(spec.failed && !result.readOnly ? spec.failed(result.message) : result.message)
@@ -234,6 +243,9 @@ const undoing = (id: string | null, inverse: Inverse) => async () => {
   inFlight += 1
   try {
     await holding(id, inverse.optimistic, inverse.call)
+  } catch (error) {
+    await painted()
+    throw error
   } finally {
     inFlight -= 1
   }
@@ -444,6 +456,7 @@ export const writes = {
       await holding(bead.id, { replySeen: true, ...(bead.wait === 'reply' ? { wait: null } : {}) }, () => api.markSeen(bead.id, reply.at))
       return { saved: true, message: 'Seen', readOnly: false }
     } catch (error) {
+      await painted()
       const result = failure(error)
       toasts.fail(`Could not store ${bead.id} as read: ${result.message}`)
       return result
