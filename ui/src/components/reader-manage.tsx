@@ -2,9 +2,9 @@
 // pin, reopen), priority, due, labels, and keep when it has gone stale. one quiet block in the
 // reader's side column, secondary to reading: small controls, no fills, a rule above it. every
 // change raises a toast, with undo where the write has an inverse
-import { useState } from 'react'
+import { useEffect } from 'react'
 import type { BeadDetail } from '../board-types'
-import { useDraft } from './reader'
+import { dropDraft, peekDraft, sendDraft, useDraft } from './reader'
 import { daysUntouched, isStale } from '../loose-ends'
 import type { Model } from '../model'
 import { READ_ONLY_WHY } from '../read-only'
@@ -29,14 +29,26 @@ export function statusVerbs(status: BeadDetail['summary']['status']): ('close' |
 export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) {
   const bead = model.byId.get(detail.summary.id) ?? detail.summary
   const readOnly = model.board.readOnly
-  // what is typed here and not sent is a draft by bead: another bead and back finds it, and a close
-  // reason or a snooze date comes back with its panel open
+  // what is typed here and not sent is a draft by bead: another bead and back finds it. which of
+  // the two forms under Status is open is kept the same way, so a refusal that answers after the
+  // bead was left and opened again still brings its form back, and only one is ever open
   const id = detail.summary.id
-  const [reason, setReason] = useDraft(`close-reason:${id}`)
+  const reasonKey = `close-reason:${id}`
+  const snoozeKey = `snooze-until:${id}`
+  const panelKey = `manage-panel:${id}`
+  const [reason, setReason] = useDraft(reasonKey)
   const [label, setLabel] = useDraft(`label:${id}`)
-  const [snoozeDate] = useDraft(`snooze-until:${id}`)
-  const [closing, setClosing] = useState(() => reason !== '')
-  const [snoozing, setSnoozing] = useState(() => snoozeDate !== '')
+  const [panel, setPanel] = useDraft(panelKey)
+  const closing = panel === 'close'
+  const snoozing = panel === 'snooze'
+  // a form left open and empty is no draft: coming back finds it shut
+  useEffect(
+    () => () => {
+      const open = peekDraft(panelKey)
+      if ((open === 'close' && !peekDraft(reasonKey)) || (open === 'snooze' && !peekDraft(snoozeKey))) dropDraft(panelKey)
+    },
+    [panelKey, reasonKey, snoozeKey],
+  )
   const now = new Date()
   const known = [...new Set(model.board.beads.flatMap((b) => b.labels))].filter((l) => !bead.labels.includes(l)).sort()
   const verbs = statusVerbs(bead.status)
@@ -44,21 +56,23 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
 
   const close = async () => {
     const why = reason.trim()
-    setClosing(false)
-    setReason('')
+    setPanel('')
+    const back = sendDraft(reasonKey)
     const result = await writes.close(bead, why || undefined)
     // refused: the reason he typed comes back with its form, unless he started another
-    if (!result.saved && why) {
-      setReason((now) => now || why)
-      setClosing(true)
-    }
+    if (!result.saved && back(why)) setPanel('close')
+  }
+  // a due date chosen by a button: a date filled in beside it is no longer waiting to be sent
+  const presetDue = async (due: string | null) => {
+    const result = await writes.due(bead, due)
+    if (result.saved) dropDraft(`due:${id}`)
   }
   const addLabel = async () => {
     const value = label.trim()
     if (!validLabel(value) || bead.labels.includes(value)) return
-    setLabel('')
+    const back = sendDraft(`label:${id}`)
     const result = await writes.labels(bead, { add: [value] })
-    if (!result.saved) setLabel((now) => now || value)
+    if (!result.saved) back(value)
   }
 
   return (
@@ -81,13 +95,9 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
                   className={`press mini ${(verb === 'close' && closing) || (verb === 'snooze' && snoozing) ? 'on' : ''}`}
                   aria-expanded={verb === 'close' ? closing : verb === 'snooze' ? snoozing : undefined}
                   onClick={() => {
-                    if (verb === 'close') {
-                      setClosing(!closing)
-                      setSnoozing(false)
-                    } else if (verb === 'snooze') {
-                      setSnoozing(!snoozing)
-                      setClosing(false)
-                    } else if (verb === 'pin') void writes.status(bead, 'pinned')
+                    if (verb === 'close') setPanel(closing ? '' : 'close')
+                    else if (verb === 'snooze') setPanel(snoozing ? '' : 'snooze')
+                    else if (verb === 'pin') void writes.status(bead, 'pinned')
                     // a reopen's undo closes it again with the reason it had
                     else void writes.status({ ...bead, closeReason: detail.closeReason }, 'open')
                   }}
@@ -114,7 +124,7 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
                 if (e.key === 'Escape') {
                   e.preventDefault()
                   e.stopPropagation()
-                  setClosing(false)
+                  setPanel('')
                 }
               }}
               placeholder="Why, in a few words (optional)"
@@ -130,9 +140,11 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
             <button
               type="button"
               className="press mini strong"
-              onClick={() => {
-                setSnoozing(false)
-                void writes.snooze(bead)
+              onClick={async () => {
+                setPanel('')
+                const result = await writes.snooze(bead)
+                // snoozed for four weeks: a date filled in beside it is no longer waiting to be sent
+                if (result.saved) dropDraft(snoozeKey)
               }}
             >
               Four weeks
@@ -140,14 +152,13 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
             <DatePick
               label="snooze until"
               action="Until then"
-              draft={`snooze-until:${id}`}
-              onPick={async (date) => {
-                setSnoozing(false)
-                const result = await writes.snooze(bead, date)
-                // refused: the date comes back with its panel, as a close's reason does
-                if (!result.saved) setSnoozing(true)
-                return result
+              draft={snoozeKey}
+              onPick={(date) => {
+                setPanel('')
+                return writes.snooze(bead, date)
               }}
+              // refused: the date comes back with its form, as a close's reason does
+              onBack={() => setPanel('snooze')}
             />
           </div>
         )}
@@ -177,15 +188,15 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
             <div className="manage-val">
               <span className={`manage-now ${bead.due && new Date(bead.due) < now ? 'hot' : ''}`}>{bead.due ? dueText(bead.due, now).replace(/^due /, '') : 'no date'}</span>
               <span className="manage-buttons">
-                <button type="button" className="press mini" onClick={() => void writes.due(bead, '+1w')} title="due a week from now">
+                <button type="button" className="press mini" onClick={() => void presetDue('+1w')} title="due a week from now">
                   +1w
                 </button>
-                <button type="button" className="press mini" onClick={() => void writes.due(bead, '+2w')} title="due two weeks from now">
+                <button type="button" className="press mini" onClick={() => void presetDue('+2w')} title="due two weeks from now">
                   +2w
                 </button>
                 <DatePick label="due on" action="Set" draft={`due:${id}`} onPick={(date) => writes.due(bead, date)} />
                 {bead.due && (
-                  <button type="button" className="press mini" onClick={() => void writes.due(bead, null)} title="take the due date off">
+                  <button type="button" className="press mini" onClick={() => void presetDue(null)} title="take the due date off">
                     No date
                   </button>
                 )}

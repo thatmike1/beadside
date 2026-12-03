@@ -6,6 +6,7 @@ import { useRef, useState } from 'react'
 import { Roll } from '../components/roll'
 import type { BeadSummary } from '../board-types'
 import { DatePick } from '../components/due-controls'
+import { dropDraft } from '../components/reader'
 import { plural } from '../format'
 import { useHeldList } from '../held-list'
 import { HomeIcon } from '../home-mark'
@@ -67,6 +68,8 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
             ? await writes.snooze(bead)
             : await writes.close(bead, STALE_CLOSE_REASON)
     setDone((d) => ({ ...d, [bead.id]: { action, result, before } }))
+    // re-dated by a button: a date filled in beside it is no longer waiting to be sent
+    if (result.saved && action.kind === 'redate' && action.due.startsWith('+')) dropDraft(`due:${bead.id}`)
     return result
   }
 

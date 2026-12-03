@@ -39,28 +39,52 @@ const subscribeDrafts = (listener: () => void) => {
   }
 }
 
+/** how many times each box has been sent, so a late refusal can tell whether it is still the newest */
+const sends = new Map<string, number>()
+
+function writeDraft(key: string, value: string) {
+  if ((drafts.get(key) ?? '') === value) return
+  if (value) drafts.set(key, value)
+  else drafts.delete(key)
+  for (const listener of draftListeners) listener()
+}
+
 /** every draft dropped: a test starts each case with empty boxes */
 export function forgetDrafts() {
   drafts.clear()
+  sends.clear()
   for (const listener of draftListeners) listener()
 }
 
 /** a draft that outlives its box; a write that answers after the bead was left still lands in it */
 export function useDraft(key: string): [string, (next: string | ((now: string) => string)) => void] {
   const text = useSyncExternalStore(subscribeDrafts, () => drafts.get(key) ?? '')
-  const set = (next: string | ((now: string) => string)) => {
-    const value = typeof next === 'function' ? next(drafts.get(key) ?? '') : next
-    if (value) drafts.set(key, value)
-    else drafts.delete(key)
-    for (const listener of draftListeners) listener()
-  }
+  const set = (next: string | ((now: string) => string)) => writeDraft(key, typeof next === 'function' ? next(drafts.get(key) ?? '') : next)
   return [text, set]
 }
 
+/** a draft as it stands, read outside a render */
+export const peekDraft = (key: string): string => drafts.get(key) ?? ''
+
 /** drops a draft from outside its box: a write that answered after its bead was left clears it there */
 export function dropDraft(key: string) {
-  if (!drafts.delete(key)) return
-  for (const listener of draftListeners) listener()
+  writeDraft(key, '')
+}
+
+/**
+ * a box sent: it empties, and the returned function puts `text` back when the write did not save.
+ * it puts back only while that send is still the box's newest and nothing was typed since, so an
+ * older refusal never lays its words over a newer send that saved. answers whether it put them back
+ */
+export function sendDraft(key: string): (text: string) => boolean {
+  const turn = (sends.get(key) ?? 0) + 1
+  sends.set(key, turn)
+  writeDraft(key, '')
+  return (text) => {
+    if (sends.get(key) !== turn || drafts.has(key) || !text) return false
+    writeDraft(key, text)
+    return true
+  }
 }
 
 /** a set of ids kept as a draft, such as the steps ticked on a check; stored as a json list */

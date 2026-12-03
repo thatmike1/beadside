@@ -42,6 +42,8 @@ let sent: { path: string; body: unknown }[]
 let readGate: Promise<void> | null
 /** paths a write refuses with a 500 */
 let failing: Set<string>
+/** writes held on their way: the next write to a path waits for its answer, true refuses it */
+let holds: { path: string; refused: Promise<boolean> }[]
 /** every console.error and warning react raised */
 let warnings: string[]
 
@@ -51,6 +53,16 @@ function gate() {
     open = resolve
   })
   return { promise, open }
+}
+
+/** holds the next write to `path` until the returned function is called: true refuses it, false lets it save */
+function holdNext(path: string) {
+  let answer = (_refuse: boolean) => {}
+  const refused = new Promise<boolean>((resolve) => {
+    answer = resolve
+  })
+  holds.push({ path, refused })
+  return answer
 }
 
 const waitsOf = (b: BeadSummary): WaitFields => ({
@@ -136,6 +148,11 @@ function fakeServer() {
     }
     const body = init?.body ? JSON.parse(String(init.body)) : {}
     sent.push({ path, body })
+    const at = holds.findIndex((h) => h.path === path)
+    if (at >= 0) {
+      const [held] = holds.splice(at, 1)
+      if (await held!.refused) return Response.json({ error: 'the store is busy' }, { status: 500 })
+    }
     if (failing.has(path)) return Response.json({ error: 'the store is busy' }, { status: 500 })
     const write = /^\/api\/issues\/([^/]+)\/(.+)$/.exec(path)
     if (!write) return Response.json({ error: 'not here' }, { status: 404 })
@@ -268,6 +285,7 @@ beforeEach(() => {
   sent = []
   readGate = null
   failing = new Set()
+  holds = []
   warnings = []
   vi.stubGlobal('fetch', fakeServer())
   const record = (...args: unknown[]) => warnings.push(args.map(String).join(' '))
@@ -596,5 +614,126 @@ describe('manage drafts', () => {
     await click(manageButton('Set'))
     await until(() => toasts.get()?.tone === 'error', 'the failure')
     expect(field('due on').value).toBe(date)
+  })
+
+  it('leaves the date box empty when an older date is refused after a newer one saved', async () => {
+    const first = dayFromNow(10)
+    const second = dayFromNow(20)
+    const answer = holdNext('/api/issues/demo-b/due')
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await type(field('due on'), first)
+    await click(manageButton('Set'))
+    await open('demo-c', 'Order the seeds')
+    await open('demo-b', 'Fix the gate')
+    await type(field('due on'), second)
+    await click(manageButton('Set'))
+    await until(() => store.beads.get('demo-b')!.due === second, 'the newer date saved')
+    expect(field('due on').value).toBe('')
+    await act(async () => answer(true))
+    await until(() => toasts.get()?.tone === 'error', 'the older refusal')
+    expect(field('due on').value).toBe('')
+    await open('demo-c', 'Order the seeds')
+    await open('demo-b', 'Fix the gate')
+    expect(field('due on').value).toBe('')
+  })
+
+  it('leaves the label box empty when an older label is refused after a newer one was added', async () => {
+    const answer = holdNext('/api/issues/demo-b/labels')
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await type(field('add a label'), 'garden')
+    await click(manageButton('Add'))
+    await open('demo-c', 'Order the seeds')
+    await open('demo-b', 'Fix the gate')
+    await type(field('add a label'), 'shed')
+    await click(manageButton('Add'))
+    await until(() => sent.filter((w) => w.path.endsWith('/demo-b/labels')).length === 2, 'the newer label sent')
+    await settle(20)
+    expect(field('add a label').value).toBe('')
+    await act(async () => answer(true))
+    await until(() => toasts.get()?.tone === 'error', 'the older refusal')
+    expect(field('add a label').value).toBe('')
+  })
+
+  it('opens the close form again, with its reason, when the refusal lands after another bead and back', async () => {
+    const answer = holdNext('/api/issues/demo-b/status')
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await click(manageButton('Close…'))
+    await type(field('close reason'), 'the gate is new')
+    await click(manageButton('Close it'))
+    await open('demo-c', 'Order the seeds')
+    await open('demo-b', 'Fix the gate')
+    await act(async () => answer(true))
+    await until(() => toasts.get()?.tone === 'error', 'the refusal')
+    expect(field('close reason').value).toBe('the gate is new')
+  })
+
+  it('opens the snooze form again, with its date, when the refusal lands after another bead and back', async () => {
+    const date = dayFromNow(10)
+    const answer = holdNext('/api/issues/demo-b/status')
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await click(manageButton('Snooze…'))
+    await type(field('snooze until'), date)
+    await click(manageButton('Until then'))
+    await open('demo-c', 'Order the seeds')
+    await open('demo-b', 'Fix the gate')
+    await act(async () => answer(true))
+    await until(() => toasts.get()?.tone === 'error', 'the refusal')
+    expect(field('snooze until').value).toBe(date)
+  })
+
+  it('drops a snooze date filled in once four weeks was chosen instead', async () => {
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await click(manageButton('Snooze…'))
+    await type(field('snooze until'), dayFromNow(10))
+    await click(manageButton('Four weeks'))
+    await until(() => store.beads.get('demo-b')!.status === 'deferred', 'the snooze saved')
+    await settle(20)
+    // back on the list, as after an undo
+    await act(async () => {
+      update('demo-b', { status: 'open' })
+      await queryClient.invalidateQueries()
+    })
+    await open('demo-c', 'Order the seeds')
+    await open('demo-b', 'Fix the gate')
+    expect(host.querySelector('.manage input[aria-label="snooze until"]')).toBeNull()
+    await until(() => !!host.querySelector('.manage') && [...one('.manage').querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Snooze…'), 'the snooze button')
+    await click(manageButton('Snooze…'))
+    expect(field('snooze until').value).toBe('')
+  })
+
+  it('comes back with only the form that was open, the other draft kept behind its button', async () => {
+    const date = dayFromNow(10)
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await click(manageButton('Close…'))
+    await type(field('close reason'), 'the gate is new')
+    await click(manageButton('Snooze…'))
+    await type(field('snooze until'), date)
+    await open('demo-c', 'Order the seeds')
+    await open('demo-b', 'Fix the gate')
+    expect(field('snooze until').value).toBe(date)
+    expect(host.querySelector('.manage input[aria-label="close reason"]')).toBeNull()
+    await click(manageButton('Close…'))
+    expect(field('close reason').value).toBe('the gate is new')
+    expect(host.querySelector('.manage input[aria-label="snooze until"]')).toBeNull()
+  })
+
+  it('shuts a form left open and empty, and drops a due date once a button re-dated the bead', async () => {
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await click(manageButton('Close…'))
+    await type(field('due on'), dayFromNow(10))
+    await click(manageButton('+2w'))
+    await until(() => !!store.beads.get('demo-b')!.due, 'the re-date saved')
+    await settle(20)
+    expect(field('due on').value).toBe('')
+    await open('demo-c', 'Order the seeds')
+    await open('demo-b', 'Fix the gate')
+    expect(host.querySelector('.manage input[aria-label="close reason"]')).toBeNull()
   })
 })

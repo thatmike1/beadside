@@ -3,7 +3,7 @@
 // is a draft under `draft` (by the bead it acts on), so another bead and back finds it still there
 import { dueText as dueWords, validPick } from '../loose-ends'
 import type { WriteResult } from '../writes'
-import { useDraft } from './reader'
+import { sendDraft, useDraft } from './reader'
 
 export const dueText = dueWords
 
@@ -12,13 +12,16 @@ export function DatePick({
   action,
   draft,
   onPick,
+  onBack,
   disabled,
 }: {
   label: string
   action: string
   draft: string
-  /** a write that did not save puts the date back, unless another was filled in since */
+  /** a write that did not save puts the date back, unless another was filled in or sent since */
   onPick: (date: string) => Promise<WriteResult | void> | void
+  /** the date was put back after a write that did not save */
+  onBack?: () => void
   disabled?: boolean
 }) {
   const [value, setValue] = useDraft(draft)
@@ -33,9 +36,9 @@ export function DatePick({
         onClick={async () => {
           if (!ok) return
           const date = value
-          setValue('')
+          const back = sendDraft(draft)
           const result = await onPick(date)
-          if (result && !result.saved) setValue((now) => now || date)
+          if (result && !result.saved && back(date)) onBack?.()
         }}
       >
         {action}
