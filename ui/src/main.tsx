@@ -11,6 +11,7 @@ import '@fontsource-variable/jetbrains-mono'
 import './styles.css'
 import './styles/toast.css'
 import './styles/writes.css'
+import './styles/loose-ends.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('no #root in index.html')

@@ -10,6 +10,7 @@ import { useRoute } from './route'
 import { seenHold, useSeenHold } from './seen-hold'
 import { Front } from './views/front'
 import { HomeView } from './views/home'
+import { LooseEndsView } from './views/loose-ends'
 import { PicturesView } from './views/pictures'
 import { RunThrough } from './views/run-through'
 import { SearchView } from './views/search'
@@ -105,6 +106,7 @@ export function App() {
   else if (route.view === 'home' && route.arg) view = <HomeView id={route.arg} model={model} selected={selected} onOpen={open} onFront={toFront} />
   else if (route.view === 'pictures') view = <PicturesView model={model} />
   else if (route.view === 'thoughts') view = <ThoughtsView model={model} selected={selected} onOpen={open} />
+  else if (route.view === 'loose') view = <LooseEndsView model={model} selected={selected} onOpen={open} />
   else if (route.view === 'try') view = <RunThrough model={model} onOpen={open} onHome={toHome} />
   else view = <Front model={model} selected={selected} onOpen={open} onHome={toHome} />
 
