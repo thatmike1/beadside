@@ -22,6 +22,7 @@ const COLORS = {
   ink: '#1e2023',
   decide: '#c2255c',
   try: '#2b7a45',
+  reply: '#5f3dc4',
   line: 'rgba(30,32,35,0.24)',
   white: 'rgba(255,255,255,0.3)',
 }
@@ -147,10 +148,13 @@ const BORDERS = [
   [':is(.date-pick, .label-add, .manage-sub) input:focus', 9, 1.5, 'ink'],
 ]
 
-// selected rows and cards: a ring drawn inside a clipped surface
+// selected rows and cards: a ring drawn inside a clipped surface. [selector, radius, width, colour]
+// search rows lose their radius between neighbours (a rule joins them), so the row the arrows
+// are on and the selected one there get theirs back at the higher specificity
 const RINGS = [
   ['.lane-card.selected', 22, 2],
-  ['.row.selected,\n.lane-rows .row.selected', 12, 1.5],
+  ['.row.selected,\n.lane-rows .row.selected,\n.search-column .row.selected', 12, 1.5],
+  ['.search-column .row.active', 12, 2, 'reply'],
 ]
 
 // ---------- the css ----------
@@ -221,8 +225,8 @@ for (const [sel, r, bw, color, inner, clipped] of BORDERS) {
   ])
 }
 ff.push('  /* selected rows and cards: their ring follows the curve */')
-for (const [sel, r, bw] of RINGS) {
-  ffRule(sel, ['box-shadow: none', 'border: 0 solid transparent', `border-image: ${border(r, bw, 'ink')}`, `clip-path: ${clip(r)}`])
+for (const [sel, r, bw, color = 'ink'] of RINGS) {
+  ffRule(sel, ['box-shadow: none', 'border: 0 solid transparent', `border-image: ${border(r, bw, color)}`, `clip-path: ${clip(r)}`])
 }
 ff.push('  /* the toast lifted on its soft shadow and the one under the settings panel follow the curve\n     as a drop-shadow, which reads the shape the clip or the stroke draws */')
 ffRule('.toast-card', ['box-shadow: none'])
