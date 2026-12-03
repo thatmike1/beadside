@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { pictureUrl } from '../api'
 import type { BeadSummary } from '../board-types'
 import { ago, plural } from '../format'
-import { HomeIcon, type HomeMark } from '../home-mark'
+import { HomeIcon, laneInk, type HomeMark } from '../home-mark'
 import { NO_HOME, WAIT_COPY, type Home, type Model } from '../model'
 import { stateText } from './bead-row'
 
@@ -91,7 +91,7 @@ export function Strands({
     key: lane.label,
     title: lane.label,
     note: lane.note,
-    color: lane.color,
+    color: laneInk(lane.color),
     homes: [...(model.homesByLane.get(lane.label) ?? [])],
   }))
   const unlaned = model.homesByLane.get(null) ?? []

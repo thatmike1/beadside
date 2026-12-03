@@ -89,7 +89,7 @@ const RULES: [RegExp, LucideIcon][] = [
 /** for homes no rule names: distinct shapes handed out in a stable order */
 const SPARE: LucideIcon[] = [Sparkles, Rocket, Compass, Lightbulb, Boxes, Feather, Flame, Gem, Shapes, Sprout, Telescope, Zap, Puzzle, Shell, Mountain, Clover, Orbit, Hexagon, Diamond, Anchor, Leaf, Waves]
 
-export const NO_HOME_MARK: HomeMark = { Icon: Inbox, color: '#6f7278', fill: '#e7e8e3' }
+export const NO_HOME_MARK: HomeMark = { Icon: Inbox, color: themed('#6f7278', '#9a9da3'), fill: themed('#e7e8e3', '#2a2b2f') }
 
 /* ---------- colour: hex to oklch and back to a css string ---------- */
 
@@ -114,6 +114,19 @@ function oklch(hex: string): [number, number, number] | null {
 }
 
 const css = (l: number, c: number, h: number) => `oklch(${l.toFixed(3)} ${c.toFixed(3)} ${h.toFixed(1)})`
+
+/**
+ * one colour for light paper and one for dark, as a css value: the root's color-scheme picks,
+ * so a mark set inline follows the theme without anyone re-rendering
+ */
+export function themed(light: string, dark: string): string {
+  return `light-dark(${light}, ${dark})`
+}
+
+/** a lane's configured colour, raised to a lightness that reads on dark paper */
+export function laneInk(color: string): string {
+  return themed(color, `oklch(from ${color} max(l, 0.74) c h)`)
+}
 
 /**
  * marks for every home, keyed by home id. `homes` lists each home with its lane colour; homes
@@ -152,7 +165,7 @@ export function markHomes(homes: { id: string; title: string; laneColor: string 
     list.forEach((home, i) => {
       const Icon = icons.get(home.id)!
       if (!base) {
-        out.set(home.id, { Icon, color: css(0.5, 0.02, 250), fill: css(0.93, 0.01, 250) })
+        out.set(home.id, { Icon, color: themed(css(0.5, 0.02, 250), css(0.78, 0.02, 250)), fill: themed(css(0.93, 0.01, 250), css(0.3, 0.012, 250)) })
         return
       }
       const [l, c, h] = base
@@ -160,7 +173,9 @@ export function markHomes(homes: { id: string; title: string; laneColor: string 
       // alternate a little lightness too, so neighbours in hue still differ
       const lightness = Math.min(0.6, Math.max(0.45, l + (i % 2 ? 0.05 : -0.02)))
       const chroma = Math.max(0.09, c * 1.15)
-      out.set(home.id, { Icon, color: css(lightness, chroma, h + offset), fill: css(0.935, 0.04, h + offset) })
+      // on dark paper the same hue sits lighter, on a dim tile of itself
+      const color = themed(css(lightness, chroma, h + offset), css(lightness + 0.25, chroma * 0.9, h + offset))
+      out.set(home.id, { Icon, color, fill: themed(css(0.935, 0.04, h + offset), css(0.31, 0.045, h + offset)) })
     })
   }
   return out

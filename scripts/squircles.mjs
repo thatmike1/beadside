@@ -26,6 +26,19 @@ const COLORS = {
   soft: 'rgba(30,32,35,0.07)',
   line: 'rgba(30,32,35,0.24)',
   white: 'rgba(255,255,255,0.3)',
+  glow: '#e8e2fb',
+}
+// the same roles in dark mode (ui/src/styles/dark.css): an svg stroke cannot read a css
+// variable, so firefox gets a second set of strokes under :root[data-theme='dark']
+const DARK = {
+  ink: '#e8e9e4',
+  decide: '#f2709c',
+  try: '#62c987',
+  reply: '#a896ff',
+  soft: 'rgba(232,233,228,0.085)',
+  line: 'rgba(232,233,228,0.26)',
+  white: 'rgba(255,255,255,0.3)',
+  glow: '#29223f',
 }
 
 const num = (n) => Number(n.toFixed(3))
@@ -59,9 +72,10 @@ function strokeSvg(r, bw, color, inner = null) {
   return `url("data:image/svg+xml,${svg.replaceAll('#', '%23').replaceAll('<', '%3C').replaceAll('>', '%3E')}")`
 }
 
-/** a css border-image drawing the squircle stroke */
-function border(r, bw, color, inner) {
-  return `${strokeSvg(r, bw, COLORS[color] ?? color, inner)} ${r} / ${r}px / 0 stretch`
+/** a css border-image drawing the squircle stroke, in the light colours or the dark ones */
+function border(r, bw, color, inner, palette = COLORS) {
+  const glow = inner ? { ...inner, color: palette[inner.color] ?? inner.color } : inner
+  return `${strokeSvg(r, bw, palette[color] ?? color, glow)} ${r} / ${r}px / 0 stretch`
 }
 
 /** clip-path: shape() of the squircle over the element's own box, radius r (a css length) */
@@ -141,7 +155,7 @@ const FILLS = [
 // shadow or ring outside themselves, which a clip would cut, so they keep the round background
 const BORDERS = [
   ['.search input', 12, 2, 'ink', null, true],
-  ['.search input:focus', 12, 2, 'ink', { width: 3, color: '#e8e2fb' }],
+  ['.search input:focus', 12, 2, 'ink', { width: 3, color: 'glow' }],
   ['.settings-panel', 18, 2, 'ink'],
   ['.manage-panel', 18, 2, 'ink'],
   ['.choice-option', 10, 2, 'ink', null, true],
@@ -195,7 +209,7 @@ for (const [sel, r, bw] of [...BORDERS.filter(([s]) => !s.includes(':focus') && 
 // text boxes: one quiet line at rest instead of a ring outside a transparent border, so the
 // stroke can follow the curve
 rule('.capture input,\n.note-box textarea,\n.ask-box,\n.verdict-note textarea,\n:is(.date-pick, .label-add) input,\n.manage-sub input:not([type="date"])', [
-  'border: 1.5px solid rgba(30, 32, 35, 0.24)',
+  'border: 1.5px solid var(--line)',
   'box-shadow: none',
 ])
 rule('.capture input:focus,\n.note-box textarea:focus,\n.ask-box:focus,\n.verdict-note textarea:focus,\n:is(.date-pick, .label-add, .manage-sub) input:focus', [
@@ -254,9 +268,17 @@ for (const [sel, r, cond] of CONTAINED) {
 }
 ff.push('  /* the toast lifted on its soft shadow and the ones under the settings and manage panels follow the curve\n     as a drop-shadow, which reads the shape the clip or the stroke draws */')
 ffRule('.toast-card', ['box-shadow: none'])
-ffRule('.toast-host', ['filter: drop-shadow(0 8px 14px rgba(30, 32, 35, 0.34)) drop-shadow(0 1px 1.5px rgba(30, 32, 35, 0.22))'])
-ffRule('.settings-panel,\n.manage-panel', ['box-shadow: none', 'filter: drop-shadow(0 18px 22px rgba(30, 32, 35, 0.28))'])
+ffRule('.toast-host', ['filter: drop-shadow(0 8px 14px rgb(var(--shade) / 0.34)) drop-shadow(0 1px 1.5px rgb(var(--shade) / 0.22))'])
+ffRule('.settings-panel,\n.manage-panel', ['box-shadow: none', 'filter: drop-shadow(0 18px 22px rgb(var(--shade) / 0.28))'])
 ffRule('.max-panel', ['box-shadow: none'])
+
+ff.push('  /* dark mode: the same strokes in the dark colours */')
+const dark = (sel) => sel.split(',\n').map((s) => `:root[data-theme='dark'] ${s}`).join(',\n')
+ffRule(dark(pressSel('::after')), [`border-image: var(--sq-edge, ${border(12, 2, 'ink', null, DARK)})`])
+ffRule(dark('.press.mini::after'), [`border-image: var(--sq-edge, ${border(9, 2, 'ink', null, DARK)})`])
+for (const [sel, color] of pressEdges) ffRule(dark(sel), [`--sq-edge: ${border(12, 2, color, null, DARK)}`])
+for (const [sel, r, bw, color, inner] of BORDERS) ffRule(dark(sel), [`border-image: ${border(r, bw, color, inner, DARK)}`])
+for (const [sel, r, bw, color = 'ink'] of RINGS) ffRule(dark(sel), [`border-image: ${border(r, bw, color, null, DARK)}`])
 
 lines.push(`@supports (not (corner-shape: squircle)) and (clip-path: shape(from 0 0, line to 1px 1px)) {\n${ff.join('\n')}\n}`)
 

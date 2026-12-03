@@ -6,10 +6,13 @@ import { useSyncExternalStore } from 'react'
 
 export type GradientId = 'off' | 'peach' | 'lime' | 'cobalt' | 'overprint'
 export type MotionChoice = 'full' | 'calm' | 'off'
+export type ThemeChoice = 'light' | 'dark' | 'system'
 /** what motion actually runs: the choice, held down to calm when the system asks for less */
 export type Motion = MotionChoice
 
 export interface Settings {
+  /** light or dark paper, or whichever the system asks for */
+  theme: ThemeChoice
   /** grain on the paper, 0 to 100 */
   grain: number
   /** soft: closer to paper. fine: sharp single specks */
@@ -25,6 +28,7 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
+  theme: 'light',
   grain: 45,
   grainTexture: 'soft',
   gradient: 'off',
@@ -86,6 +90,17 @@ export const SETTINGS_PANEL: PanelSection[] = [
   {
     title: 'Paper',
     controls: [
+      {
+        kind: 'choice',
+        key: 'theme',
+        label: 'Light or dark',
+        options: [
+          { value: 'light', label: 'Light' },
+          { value: 'dark', label: 'Dark' },
+          { value: 'system', label: 'System' },
+        ],
+        note: (s) => (s.theme === 'system' ? `Follows your system, ${systemDark() ? 'dark' : 'light'} right now.` : null),
+      },
       { kind: 'range', key: 'grain', label: 'Grain', min: 0, max: 100, step: 1, format: (v) => (v === 0 ? 'none' : `${v}`) },
       {
         kind: 'choice',
@@ -161,6 +176,14 @@ export const SETTINGS_PANEL: PanelSection[] = [
 
 const reduceQuery = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
 const systemAsksLess = () => reduceQuery?.matches ?? false
+const darkQuery = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null
+const systemDark = () => darkQuery?.matches ?? false
+
+/** the paper that shows: the choice, with system read from the system now */
+export function effectiveTheme(settings: Settings = current): 'light' | 'dark' {
+  if (settings.theme === 'system') return systemDark() ? 'dark' : 'light'
+  return settings.theme
+}
 
 function read(): Settings {
   try {
@@ -241,6 +264,10 @@ export function applySettings(settings: Settings, root: HTMLElement = document.d
   root.dataset.grain = settings.grainTexture
   root.dataset.gradient = settings.gradient
   root.dataset.motion = effectiveMotion(settings)
+  const theme = effectiveTheme(settings)
+  root.dataset.theme = theme
+  // the browser's own chrome (the address bar on a phone) follows the paper
+  if (typeof document !== 'undefined') document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#161719' : '#f2f3ee')
 }
 
 if (typeof window !== 'undefined') {
@@ -252,6 +279,10 @@ if (typeof window !== 'undefined') {
     emit()
   })
   reduceQuery?.addEventListener('change', () => {
+    current = { ...current }
+    emit()
+  })
+  darkQuery?.addEventListener('change', () => {
     current = { ...current }
     emit()
   })

@@ -12,9 +12,9 @@
 }
 .press.mini.strong {
   --face: var(--ink);
-  --face-hover: #383b40;
-  --fg: #fff;
-  --sh-ink: #9a9ca0;
+  --face-hover: var(--ink-hover);
+  --fg: var(--on-ink);
+  --sh-ink: var(--sh-on);
 }
 .chip:disabled {
   opacity: 0.45;
@@ -69,7 +69,7 @@
   border-radius: 9px;
   border: 1.5px solid transparent;
   box-shadow: 0 0 0 1px var(--rule);
-  background: #fff;
+  background: var(--surface);
   resize: vertical;
 }
 .ask-box:focus {
@@ -79,7 +79,7 @@
 .chip.picked {
   --face: var(--ink);
   --face-hover: var(--ink);
-  --fg: #fff;
+  --fg: var(--on-ink);
   --sh-ink: var(--decide);
 }
 .chip.picked small {
@@ -116,7 +116,7 @@
   border-radius: 9px;
   border: 1.5px solid transparent;
   box-shadow: 0 0 0 1px var(--rule);
-  background: #fff;
+  background: var(--surface);
   resize: vertical;
 }
 .verdict-note textarea:focus {
@@ -164,7 +164,7 @@
    waits on you */
 .manage-gear.waiting {
   --face: var(--decide-fill);
-  --face-hover: #fbd0d9;
+  --face-hover: color-mix(in oklch, var(--decide) 18%, var(--surface));
   --fg: var(--decide);
   padding: 0 10px 0 8px;
 }
@@ -185,7 +185,7 @@
   border: 2px solid var(--ink);
   border-radius: 18px;
   background: var(--paper-2);
-  box-shadow: 0 28px 56px -24px rgba(30, 32, 35, 0.4);
+  box-shadow: 0 28px 56px -24px rgb(var(--shade) / 0.4);
   transform-origin: calc(100% - 40px) -8px;
   animation: manage-in 180ms var(--ease-out);
 }
@@ -303,7 +303,7 @@
   border-radius: 6px;
   border: 1.5px solid transparent;
   box-shadow: 0 0 0 1px var(--rule);
-  background: #fff;
+  background: var(--surface);
   min-width: 0;
 }
 .manage-sub input:not([type='date']) {
@@ -586,22 +586,83 @@
   animation: none;
 }
 
-/* the reader before its detail lands: the latest update is already there, the rest is coming */
-.reader-preview .reader-facts {
-  margin-bottom: 22px;
+/* the reader before its detail lands: the page in its final shape, what is still coming drawn
+   as grey blocks of its size. a bone is one line of text tall inside a line box of the real
+   text's height, so a paragraph of bones wraps to the height of the paragraph it stands for */
+.bone {
+  display: inline-block;
+  max-width: 100%;
+  height: 0.72em;
+  vertical-align: -0.04em;
+  border-radius: 4px;
+  background: var(--bone);
+  animation: bone-breathe 1.4s ease-in-out infinite alternate;
 }
-.reader-facts.reading {
-  animation: reading-breathe 1.4s ease-in-out infinite alternate;
+.bone-lines {
+  display: flex;
+  flex-direction: column;
 }
-@keyframes reading-breathe {
+.bone-line {
+  display: block;
+}
+.what .bone-lines {
+  font-size: 15.5px;
+  line-height: 1.6;
+  max-width: 42em;
+}
+.now .bone-lines {
+  font-size: 19.5px;
+  line-height: 1.42;
+}
+.bone-expander {
+  cursor: default;
+}
+.bone-expander .bone {
+  font-size: 13px;
+}
+/* inline, as the textarea it stands for is, so it leaves the same gap under itself */
+.bone-box {
+  display: inline-block;
+  vertical-align: baseline;
+  width: 100%;
+  height: 96px; /* three rows of the note box, measured */
+  margin-top: 8px;
+  font-size: 15.5px;
+  line-height: 1.5;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--rule);
+  background: var(--surface);
+}
+.bone-button {
+  display: inline-block;
+  width: 104px;
+  height: 43px;
+  border-radius: 8px;
+  background: var(--bone);
+  animation: bone-breathe 1.4s ease-in-out infinite alternate;
+}
+@keyframes bone-breathe {
   from {
     opacity: 1;
   }
   to {
-    opacity: 0.45;
+    opacity: 0.5;
   }
 }
-:root[data-motion='calm'] .reader-facts.reading,
-:root[data-motion='off'] .reader-facts.reading {
+:root:is([data-motion='calm'], [data-motion='off']) :is(.bone, .bone-button) {
   animation: none;
+}
+.card-preview {
+  display: contents;
+}
+.bone-children {
+  font-size: 14px;
+  line-height: 1.75;
+}
+.bone-picture {
+  aspect-ratio: 4 / 3;
+  max-height: 300px;
+  border-radius: 10px;
+  background: var(--bone);
+  animation: bone-breathe 1.4s ease-in-out infinite alternate;
 }

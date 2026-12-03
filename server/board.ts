@@ -302,6 +302,8 @@ export function buildBoard(
       closed: issue.closed_at ?? null,
       latest: newest ? stateLine(newest, human) : null,
       lead: splitHeadline(issue.description).headline,
+      descSize: descSize(issue.description),
+      cards: readerCards(issue, config, readyToTry, question !== null),
       wait,
       waitAt,
       waitFrom,
@@ -463,6 +465,32 @@ export function detailOf(
     refs: built.refs,
     tryKit: config.tryIt ? tryView(issue, config.tryIt.label, config.tryIt.key) : null,
     ask: config.asks ? askView(issue, config.asks.key) : null,
+    clearable: config.note.offerToClear.filter((label) => issue.labels.includes(label)),
+  }
+}
+
+/**
+ * how much description a bead has, so the reader can hold a block of its height while the detail
+ * loads: its characters and its blocks (paragraphs, list items, headings), each of which starts a
+ * line of its own
+ */
+export function descSize(description: string | undefined | null): { chars: number; blocks: number } {
+  const text = (description ?? '').trim()
+  if (!text) return { chars: 0, blocks: 0 }
+  const blocks = text.split('\n').filter((line) => line.trim() !== '').length
+  return { chars: text.length, blocks }
+}
+
+/**
+ * the filled cards a bead's reader draws (its open ask, its check to try), for the beads that
+ * have one, so the reader can draw them at their size while the rest of the detail loads. read
+ * from the bead's metadata as the detail reads them
+ */
+function readerCards(issue: Issue, config: ResolvedBoardConfig, readyToTry: boolean, asking: boolean): BeadSummary['cards'] {
+  if (!readyToTry && !asking) return null
+  return {
+    tryKit: readyToTry && config.tryIt ? tryView(issue, config.tryIt.label, config.tryIt.key) : null,
+    ask: asking && config.asks ? askView(issue, config.asks.key) : null,
     clearable: config.note.offerToClear.filter((label) => issue.labels.includes(label)),
   }
 }

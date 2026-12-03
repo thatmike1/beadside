@@ -10,6 +10,7 @@ import { Reader } from './components/reader'
 import { SettingsButton } from './components/settings-panel'
 import { ToastHost } from './components/toast-host'
 import { isTyping, topLayer } from './layers'
+import { laneInk } from './home-mark'
 import { buildModel } from './model'
 import { resolveLegacy, useRoute, type Maxed } from './route'
 import { seenHold, useSeenHold } from './seen-hold'
@@ -35,7 +36,7 @@ export function App() {
 
   // lane colours come from the repo's config
   useEffect(() => {
-    for (const lane of data?.lanes ?? []) document.documentElement.style.setProperty(`--lane-${lane.label}`, lane.color)
+    for (const lane of data?.lanes ?? []) document.documentElement.style.setProperty(`--lane-${lane.label}`, laneInk(lane.color))
   }, [data?.lanes])
 
   // a link in master's form (`#<short id>`, `#<full id>`) opens its bead in the reader, and the
@@ -235,15 +236,18 @@ export function App() {
               )}
               <span className="search-trace" aria-hidden="true" />
             </div>
-            <SettingsButton />
-            <span
-              className="freshness"
-              data-live={live || undefined}
-              title={live ? 'the board follows the backlog as it changes' : 'the board re-reads the backlog every 30 seconds'}
-            >
-              {data?.readOnly && <span className="read-only-flag">read-only</span>}
-              <span className="fresh-word">{live ? 'Live' : `Read ${new Date(dataUpdatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`}</span>
-            </span>
+            {/* the far corner: whether the board is live, then settings, last of all */}
+            <div className="mast-end">
+              <span
+                className="freshness"
+                data-live={live || undefined}
+                title={live ? 'the board follows the backlog as it changes' : 'the board re-reads the backlog every 30 seconds'}
+              >
+                {data?.readOnly && <span className="read-only-flag">read-only</span>}
+                <span className="fresh-word">{live ? 'Live' : `Read ${new Date(dataUpdatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`}</span>
+              </span>
+              <SettingsButton />
+            </div>
           </nav>
           <main className="view">{view}</main>
         </div>

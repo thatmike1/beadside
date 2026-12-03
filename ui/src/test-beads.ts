@@ -20,6 +20,8 @@ export const fakeBead = (id: string, extra: Partial<BeadSummary> = {}): BeadSumm
   closed: null,
   latest: null,
   lead: '',
+  descSize: { chars: 0, blocks: 0 },
+  cards: null,
   wait: null,
   waitAt: null,
   waitFrom: null,

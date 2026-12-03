@@ -10,11 +10,11 @@ import { READ_ONLY_WHY, writeTitle } from '../read-only'
 import type { BeadSummary } from '../board-types'
 import { Entry } from '../components/entry'
 import { ago, plural } from '../format'
-import type { HomeMark } from '../home-mark'
+import { laneInk, themed, type HomeMark } from '../home-mark'
 import type { Model } from '../model'
 
-const YOURS_MARK: HomeMark = { Icon: PenLine, color: '#b4235a', fill: '#fde1e6' }
-const AGENT_MARK: HomeMark = { Icon: Bot, color: '#5b5e66', fill: '#e4e5e0' }
+const YOURS_MARK: HomeMark = { Icon: PenLine, color: themed('#b4235a', '#f2709c'), fill: themed('#fde1e6', '#3a1b27') }
+const AGENT_MARK: HomeMark = { Icon: Bot, color: themed('#5b5e66', '#a3a6ac'), fill: themed('#e4e5e0', '#2a2b2f') }
 
 function byWords(bead: BeadSummary): string {
   const f = bead.filedBy
@@ -66,7 +66,7 @@ export function ThoughtsView({ model, selected, onOpen }: { model: Model; select
             onOpen={onOpen}
             mark={mark}
             place={
-              <span style={{ color: lane ? lane.color : undefined }}>
+              <span style={{ color: lane ? laneInk(lane.color) : undefined }}>
                 {home ? home.title : (lane?.label ?? 'no lane')}
               </span>
             }

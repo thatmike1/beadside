@@ -1,0 +1,58 @@
+/* dark mode: the same page on near-black paper. every colour in the other sheets comes from a
+   role on :root, so this swaps the roles and leaves the layout alone. the lane colours get
+   lighter and their fills turn into dim tints of the same hue, so a lane still reads as its
+   colour from across the room. chosen in settings (light, dark, or the system's), and set on
+   the root as data-theme before the first paint by index.html */
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --paper: #161719;
+  --paper-2: #1e1f22;
+  --ink: #e8e9e4;
+  --ink-2: #b9bbb6;
+  --ink-3: #8b8d88;
+  --rule: rgba(232, 233, 228, 0.15);
+  --rule-soft: rgba(232, 233, 228, 0.085);
+  --hover: rgba(255, 255, 255, 0.05);
+
+  --surface: #232427;
+  --surface-hover: #2c2d31;
+  --on-ink: #161719;
+  --ink-hover: #ffffff;
+  --sh-on: #64666b;
+  --line: rgba(232, 233, 228, 0.26);
+  --mark: #66561a;
+  --glass: rgba(255, 255, 255, 0.045);
+  --glass-hover: rgba(255, 255, 255, 0.09);
+  --tip: #2b2d31;
+  --shade: 0 0 0;
+  --tint: 232 233 228;
+  --bone: rgba(232, 233, 228, 0.08);
+
+  --decide: #f2709c;
+  --decide-fill: #3a1b27;
+  --reply: #a896ff;
+  --reply-fill: #29223f;
+  --quick: #ff9f45;
+  --quick-fill: #3a2713;
+  --try: #62c987;
+  --try-fill: #18301f;
+  --talk: #e3b93f;
+  --talk-fill: #322a10;
+  --empty-fill: #2a2b2f;
+
+  --stale: #93a9c2;
+  --stale-fill: #1f2731;
+}
+
+/* the colour fields are pastel light; on dark paper they show as a faint wash of the same hues */
+:root[data-theme='dark'] body::before,
+:root[data-theme='dark'] :is(.masthead, .max-backdrop)::before {
+  opacity: calc(var(--gradient-o) * 0.3);
+}
+/* white specks read stronger on black than black ones on white */
+:root[data-theme='dark'] body::after,
+:root[data-theme='dark'] :is(.masthead, .max-backdrop)::after {
+  opacity: calc(var(--grain-o) * 0.7);
+}

@@ -95,7 +95,7 @@ body::after {
 }
 :root:not([data-gradient='off']) .masthead {
   /* the rule under it would cut the colour in two; a softer one keeps the edge */
-  border-bottom-color: rgba(30, 32, 35, 0.05);
+  border-bottom-color: rgb(var(--tint) / 0.05);
 }
 
 /* these once carried their own grain layer; they keep the stacking it gave them, so nothing

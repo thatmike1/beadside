@@ -3,6 +3,8 @@
    for reading, ids in mono. things you can press carry a hard shadow and sink into it. */
 
 :root {
+  /* light-dark() in inline colours (home marks, lanes) picks by this; dark.css turns it */
+  color-scheme: light;
   --paper: #f2f3ee;
   --paper-2: #fbfbf8;
   --ink: #1e2023;
@@ -11,6 +13,20 @@
   --rule: rgba(30, 32, 35, 0.12);
   --rule-soft: rgba(30, 32, 35, 0.07);
   --hover: rgba(255, 255, 255, 0.6);
+  /* the roles every colour below is drawn from, so dark mode swaps them in one place */
+  --surface: #fff; /* a field, a card or a button face that sits on the paper */
+  --surface-hover: #f1f1ec;
+  --on-ink: #fff; /* text on a face filled with ink or a lane's colour */
+  --ink-hover: #383b40; /* an ink face under the pointer */
+  --sh-on: #a9abb0; /* the press shadow under an ink face */
+  --line: rgba(30, 32, 35, 0.24); /* the quiet edge of a text box at rest */
+  --mark: #fff0a8; /* a matched word */
+  --glass: rgba(255, 255, 255, 0.55); /* a card on a lane's tint */
+  --tip: #1e2023; /* the strand tooltip, dark in both themes */
+  --glass-hover: rgba(255, 255, 255, 0.85);
+  --shade: 30 32 35; /* shadows, as rgb channels */
+  --tint: 30 32 35; /* faint washes over the paper (code, inputs), as rgb channels */
+  --bone: rgba(30, 32, 35, 0.075); /* a stand-in block while text loads */
 
   --decide: #c2255c;
   --decide-fill: #fde1e6;
@@ -94,7 +110,7 @@ a {
   color: var(--reply);
 }
 mark {
-  background: #fff0a8;
+  background: var(--mark);
   color: inherit;
   border-radius: 2px;
   padding: 0 1px;
@@ -164,10 +180,13 @@ mark {
   background: var(--paper);
   border-bottom: 1px solid var(--rule-soft);
 }
+/* search sits in the middle of the room the tabs and the far corner leave it: the auto margins
+   split that room evenly, and a narrow window shrinks the box before anything else */
 .search {
   position: relative;
-  flex: 1 1 auto;
-  max-width: 880px;
+  flex: 0 1 880px;
+  min-width: 240px;
+  margin-inline: auto;
 }
 /* the search box is the same height, border and corner as the controls beside it, without the
    shadow: nothing presses it */
@@ -189,7 +208,7 @@ mark {
   padding: 0 44px 0 38px;
   border-radius: 7px;
   border: 2px solid var(--ink);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
 }
 .search input::placeholder {
@@ -214,8 +233,13 @@ mark {
   padding: 0 6px;
   background: var(--paper-2);
 }
+.mast-end {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
 .freshness {
-  margin-left: auto;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -244,7 +268,7 @@ mark {
   background: var(--hover);
 }
 .row.selected {
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 0 0 1.5px var(--ink);
 }
 .row-text {
@@ -333,7 +357,7 @@ mark {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  color: #fff;
+  color: var(--on-ink);
   background: var(--ink-2);
   vertical-align: 2px;
 }
@@ -639,7 +663,7 @@ mark {
   border-radius: 10px;
   border: 1.5px solid transparent;
   box-shadow: 0 0 0 1px var(--rule);
-  background: #fff;
+  background: var(--surface);
 }
 .capture input:focus {
   outline: none;
@@ -688,7 +712,7 @@ mark {
   width: var(--reader-w);
   z-index: 10;
   background: var(--paper-2);
-  box-shadow: -1px 0 0 var(--rule), -24px 0 48px -32px rgba(30, 32, 35, 0.3);
+  box-shadow: -1px 0 0 var(--rule), -24px 0 48px -32px rgb(var(--shade) / 0.3);
   container-type: inline-size;
   animation: reader-in 160ms ease-out;
 }
@@ -756,7 +780,7 @@ mark {
   padding: 5px 12px;
   border-radius: 8px;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   font-weight: 600;
 }
 .reader-title {
@@ -822,7 +846,7 @@ mark {
   margin-bottom: 4px;
 }
 .now {
-  background: #fff;
+  background: var(--surface);
   border-radius: 12px;
   padding: 18px 22px 16px;
   box-shadow: 0 0 0 1px var(--rule-soft);
@@ -885,14 +909,14 @@ mark {
 .chip.good,
 .verdict.good {
   --face: var(--try);
-  --face-hover: #246a3b;
-  --fg: #fff;
+  --face-hover: color-mix(in oklch, var(--try) 86%, var(--ink));
+  --fg: var(--on-ink);
 }
 .chip.bad,
 .verdict.bad {
   --face: var(--decide);
-  --face-hover: #a81f4f;
-  --fg: #fff;
+  --face-hover: color-mix(in oklch, var(--decide) 86%, var(--ink));
+  --fg: var(--on-ink);
 }
 .chip.good small,
 .chip.bad small {
@@ -931,7 +955,7 @@ code,
 .md code {
   font-family: var(--mono);
   font-size: 0.86em;
-  background: rgba(30, 32, 35, 0.06);
+  background: rgb(var(--tint) / 0.06);
   padding: 1px 5px;
   border-radius: 4px;
 }
@@ -944,7 +968,7 @@ code,
   border-radius: 10px;
   border: 1.5px solid transparent;
   box-shadow: 0 0 0 1px var(--rule);
-  background: #fff;
+  background: var(--surface);
   resize: vertical;
   margin-top: 8px;
 }
@@ -962,7 +986,7 @@ code,
   padding: 8px 16px;
   border-radius: 8px;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   font-weight: 650;
 }
 .primary:disabled {
@@ -992,7 +1016,7 @@ code,
   max-height: 440px;
   object-fit: contain;
   display: block;
-  background: #e9eae5;
+  background: var(--empty-fill);
 }
 .caption {
   display: block;
@@ -1091,7 +1115,7 @@ code,
 }
 .md pre {
   overflow-x: auto;
-  background: rgba(30, 32, 35, 0.05);
+  background: rgb(var(--tint) / 0.05);
   padding: 10px 12px;
   border-radius: 8px;
 }
@@ -1221,6 +1245,7 @@ code,
   .search {
     order: 3;
     flex-basis: 100%;
+    margin-inline: 0;
   }
   /* the tabs scroll sideways rather than push settings onto a row of its own; the padding
      keeps their shadows inside the scroll box */
@@ -1274,8 +1299,8 @@ code,
   --sh: 3px;
   --sh-ink: var(--ink);
   --edge: var(--ink);
-  --face: #fff;
-  --face-hover: #f1f1ec;
+  --face: var(--surface);
+  --face-hover: var(--surface-hover);
   --fg: var(--ink);
   --press: 140ms;
   position: relative;
@@ -1330,8 +1355,8 @@ code,
 .segmented button.on {
   --face: var(--ink);
   --face-hover: var(--ink);
-  --fg: #fff;
-  --sh-ink: #a9abb0;
+  --fg: var(--on-ink);
+  --sh-ink: var(--sh-on);
 }
 .press:disabled,
 .primary:disabled {
@@ -1356,9 +1381,9 @@ code,
 
 .primary {
   --face: var(--ink);
-  --face-hover: #383b40;
-  --fg: #fff;
-  --sh-ink: #9a9ca0;
+  --face-hover: var(--ink-hover);
+  --fg: var(--on-ink);
+  --sh-ink: var(--sh-on);
 }
 .reader-tools .close,
 .quiet-button,
@@ -1412,8 +1437,8 @@ code,
 .try-mark[aria-current='page'] {
   --face: var(--try);
   --face-hover: var(--try);
-  --fg: #fff;
-  --sh-ink: #9fcaad;
+  --fg: var(--on-ink);
+  --sh-ink: color-mix(in oklch, var(--try) 45%, var(--paper));
 }
 .try-diamond {
   width: 8px;
@@ -1639,7 +1664,7 @@ code,
   background: var(--hover);
 }
 .entry.selected {
-  background: color-mix(in srgb, var(--ink) 8%, #fff);
+  background: color-mix(in srgb, var(--ink) 8%, var(--surface));
 }
 .entry-text {
   display: flex;
@@ -1729,11 +1754,11 @@ code,
   content: '✓ ';
 }
 .t-decide {
-  color: #fff;
+  color: var(--on-ink);
   background: var(--decide);
 }
 .t-reply {
-  color: #fff;
+  color: var(--on-ink);
   background: var(--reply);
 }
 .t-try {
@@ -1760,10 +1785,10 @@ code,
   margin-bottom: 0;
 }
 .tc-yours .section-head {
-  border-color: #b4235a;
+  border-color: var(--decide);
 }
 .tc-yours .section-head h2 {
-  color: #b4235a;
+  color: var(--decide);
 }
 .tc-agents .entry-main {
   font-weight: 470;
@@ -1975,15 +2000,16 @@ button.sb[aria-current='true'] {
   width: 360px;
   padding: 11px 13px 12px;
   translate: -50% calc(-100% - 10px);
-  background: var(--ink);
+  /* a dark slip in both themes: the kind colours below are drawn for it */
+  background: var(--tip);
   color: #f4f4f0;
   border-radius: 6px;
   /* the home's colour runs along its top; it floats on a soft shadow, since the hard offset one
      is kept for what a press moves into */
   border-top: 4px solid var(--h);
   box-shadow:
-    0 1px 2px rgba(30, 32, 35, 0.22),
-    0 10px 26px -6px rgba(30, 32, 35, 0.4);
+    0 1px 2px rgb(var(--shade) / 0.22),
+    0 10px 26px -6px rgb(var(--shade) / 0.4);
   pointer-events: none;
 }
 .strand-tip.below {
@@ -2081,7 +2107,7 @@ button.sb[aria-current='true'] {
   border-radius: 5px;
   overflow: hidden;
   margin-bottom: 12px;
-  background: #fff;
+  background: var(--surface);
 }
 .bar span {
   display: block;
@@ -2108,7 +2134,7 @@ button.sb[aria-current='true'] {
   background: var(--hover);
 }
 .run-item.on {
-  background: color-mix(in srgb, var(--try) 16%, #fff);
+  background: color-mix(in srgb, var(--try) 16%, var(--surface));
   font-weight: 620;
 }
 .run-item-title {
@@ -2235,7 +2261,7 @@ button.sb[aria-current='true'] {
 .verdict.skip {
   /* the panel's own colour: a see-through face would show the shadow layer under it */
   --face: var(--try-fill);
-  --face-hover: #f0f7f2;
+  --face-hover: color-mix(in oklch, var(--try) 7%, var(--surface));
 }
 .verdict.given {
   outline: 2.5px solid var(--ink);
@@ -2389,7 +2415,7 @@ button.sb[aria-current='true'] {
   height: 24px;
   border-radius: 50%;
   border: 1.5px solid var(--ink);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   transition: transform 220ms var(--ease-out), background-color 140ms ease, color 140ms ease;
 }
@@ -2424,7 +2450,7 @@ button.sb[aria-current='true'] {
   .earlier.opens .earlier-head:hover .chev,
   .fold-head:hover .chev {
     background: var(--ink);
-    color: #fff;
+    color: var(--on-ink);
   }
 }
 

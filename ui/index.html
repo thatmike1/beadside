@@ -7,6 +7,15 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
 <link rel="icon" href="/favicon.ico">
 <title>beadside</title>
+<script>
+  // the paper's theme before the first paint, so a dark page never flashes white. settings.ts
+  // owns the setting and sets the same attribute again once it loads
+  try {
+    var t = (JSON.parse(localStorage.getItem('beadside.settings') || '{}') || {}).theme
+    if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+    if (t === 'dark') document.documentElement.dataset.theme = 'dark'
+  } catch (e) {}
+</script>
 </head>
 <body>
 <div id="root"></div>

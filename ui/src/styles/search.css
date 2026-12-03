@@ -116,7 +116,7 @@
   quotes: none;
   padding: 0 0.22em;
   border-radius: 0.18em;
-  background: #fff0a8;
+  background: var(--mark);
   color: var(--ink);
 }
 .search-where {
@@ -194,7 +194,7 @@
     opacity 140ms ease;
 }
 .where-pick[aria-pressed='true'] {
-  color: #fff;
+  color: var(--on-ink);
   background: var(--fc);
 }
 .search-where.narrowed .where-pick[aria-pressed='false'] {
@@ -231,7 +231,7 @@
 
 /* the row the arrows are on */
 .row.active {
-  background: #fff;
+  background: var(--surface);
   box-shadow: inset 0 0 0 2px var(--reply);
 }
 .search-column .row {

@@ -82,6 +82,10 @@ export interface BeadSummary {
   latest: StateLine | null
   /** the description's first sentence, for beads with no comments yet */
   lead: string
+  /** the description's size, for the reader's placeholder while the detail loads */
+  descSize: { chars: number; blocks: number }
+  /** the open ask and the check to try, as the detail has them, for a bead with either; null otherwise */
+  cards: { tryKit: TryView | null; ask: AskView | null; clearable: string[] } | null
   wait: WaitKind | null
   /**
    * the newest agent comment after the human's latest note, seen or not. `wait` is `reply` only

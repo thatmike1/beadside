@@ -164,7 +164,7 @@ export function Reader({
             <DoneStamp id={id} closed={summary.status === 'closed'} />
           </h1>
         )}
-        {isLoading && !data && <ReaderPreview summary={summary} />}
+        {isLoading && !data && <ReaderPreview summary={summary} model={model} />}
         {error && <p className="error">Could not read this bead: {error.message}</p>}
         {data && <ReaderBody key={`body:${id}`} detail={data} model={model} onOpen={onOpen} onHome={onHome} />}
       </div>
@@ -174,21 +174,195 @@ export function Reader({
 
 /**
  * while the detail loads (it waits its turn in bd's queue, a few seconds on a busy store) the
- * board already knows the latest update, so it reads at once where it will stay
+ * reader already holds its final shape: what the board knows (why it waits, how old it is, the
+ * latest update) reads at once where it will stay, and every block still coming is a grey block
+ * of its size in its place, so nothing below moves when the detail lands
  */
-function ReaderPreview({ summary }: { summary: BeadSummary | undefined }) {
+function ReaderPreview({ summary, model }: { summary: BeadSummary | undefined; model: Model }) {
   const latest = summary?.latest ?? null
+  const wait = summary ? (model.byId.get(summary.id)?.wait ?? summary.wait) : null
+  const copy = wait ? WAIT_COPY[wait] : null
+  // its home is on the board, so Connected can show it now; children and other links come later
+  const parent = summary?.parent ? model.byId.get(summary.parent) : undefined
+  const openChildren = Math.min(30, summary?.openChildren ?? 0)
+  const cards = summary?.cards ?? null
+  const cardDetail = summary && cards ? ({ summary, tryKit: cards.tryKit, ask: cards.ask, clearable: cards.clearable, refs: {} } as unknown as BeadDetail) : null
+  // the board's summary says whether there is a description; an older server that does not send
+  // its size gets a block of a typical one
+  const described = !summary?.descSize || summary.descSize.chars > 0
   return (
-    <div className="reader-preview" aria-busy="true">
-      <p className="reader-facts reading">Reading the rest of the bead…</p>
-      {latest && (
+    <div className="reader-grid reader-preview" aria-busy="true" aria-label="Reading the rest of the bead">
+      <div className="reader-main">
+        <div className="reader-facts">
+          {copy && <span className={`tape w-${wait}`}>{copy.tape}</span>}
+          {summary ? <span>{statusSentence(summary, '')}</span> : <Bone width="16em" />}
+        </div>
+
         <section className="now">
-          <p className="now-who">
-            {latest.who === 'you' ? 'Your note' : `Latest from ${latest.name}`}, <span title={fullDate(latest.at)}>{ago(latest.at)}</span>
-          </p>
-          <p className="now-headline">{latest.headline}</p>
+          {latest ? (
+            <>
+              <p className="now-who">
+                {latest.who === 'you' ? 'Your note' : `Latest from ${latest.name}`}, <span title={fullDate(latest.at)}>{ago(latest.at)}</span>
+              </p>
+              <p className="now-headline">{latest.headline}</p>
+              {latest.more && (
+                <span className="expander bone-expander" aria-hidden="true">
+                  <Chevron open={false} />
+                  Read the whole update
+                  <Bone width="5.5em" />
+                </span>
+              )}
+            </>
+          ) : summary ? (
+            <p className="now-who">No updates yet</p>
+          ) : (
+            <BoneLines lines={2} className="now-headline" />
+          )}
         </section>
+
+        {described && <WhatBones size={summary?.descSize} />}
+
+        {summary && summary.pictureTotal > 0 && (
+          <div className="pics-inline">
+            <PictureBones />
+          </div>
+        )}
+
+        {/* the ask and the check come with the board, so they are drawn as they will be, and
+            take no input until the detail behind them is here */}
+        {summary && cardDetail?.ask && (
+          <div className="card-preview" inert>
+            <AskBlock detail={cardDetail} shown={summary} clear readOnly={model.board.readOnly} />
+          </div>
+        )}
+        {summary && cardDetail?.tryKit && (
+          <div className="card-preview" inert>
+            <TryBlock detail={cardDetail} shown={summary} readOnly={model.board.readOnly} />
+          </div>
+        )}
+
+        <section className="note-box">
+          <h2>Leave a note</h2>
+          <p className="takeaway">
+            <Bone width="22em" />
+          </p>
+          <div className="bone-box" />
+          <div className="note-actions">
+            <span className="bone-button" />
+          </div>
+        </section>
+      </div>
+
+      <div className="reader-side">
+        {summary && summary.pictureTotal > 0 && (
+          <div className="pics-side">
+            <PictureBones />
+          </div>
+        )}
+        {(parent || openChildren > 0) && (
+          <section className="links">
+            <h2>Connected</h2>
+            {parent && (
+              <div className="link-group">
+                <h3>part of</h3>
+                <ul>
+                  <li>
+                    <span className="link">{parent.title}</span>
+                  </li>
+                </ul>
+              </div>
+            )}
+            {openChildren > 0 && (
+              <div className="link-group">
+                <h3>contains</h3>
+                <BoneLines lines={openChildren} className="bone-children" />
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// the description's type: 15.5px figtree at a line height of 1.6, blocks 0.7em apart. CHAR_EM is
+// figtree's mean advance over prose, measured against real beads in the reader
+const WHAT_LINE = 15.5 * 1.6
+const WHAT_GAP = 15.5 * 0.7
+const CHAR_EM = 0.459
+
+/**
+ * "What it is" before the description arrives: a block as tall as the description will be, from
+ * its size on the board and the width it will wrap at. one past the clamp is drawn clamped, with
+ * the button the real one shows
+ */
+function WhatBones({ size }: { size: { chars: number; blocks: number } | undefined }) {
+  const box = useRef<HTMLElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const measure = () => setWidth(Math.min(box.current?.clientWidth ?? 0, 15.5 * 42))
+    measure()
+    const watch = new ResizeObserver(measure)
+    if (box.current) watch.observe(box.current)
+    return () => watch.disconnect()
+  }, [])
+  let lines = 8
+  if (size && width > 0) {
+    const perLine = width / (15.5 * CHAR_EM)
+    // every block wraps on its own and ends on a part line, and each keeps its gap after it, the
+    // last one too
+    const wrapped = size.blocks <= 1 ? Math.ceil(size.chars / perLine) : Math.round(size.chars / perLine + size.blocks * 0.5)
+    const height = wrapped * WHAT_LINE + size.blocks * WHAT_GAP
+    lines = height > CLAMP_PX + 80 ? 0 : Math.max(1, wrapped)
+  }
+  const clamped = lines === 0
+  return (
+    <section className="what" ref={box}>
+      <h2>What it is</h2>
+      {clamped ? (
+        <div className="clamp long">
+          <div className="clamp-body" style={{ maxHeight: `${CLAMP_PX}px` }}>
+            <BoneLines lines={Math.ceil(CLAMP_PX / WHAT_LINE) + 1} />
+          </div>
+          <span className="expander bone-expander" aria-hidden="true">
+            <Chevron open={false} />
+            Show all of it
+          </span>
+        </div>
+      ) : (
+        <>
+          <BoneLines lines={lines} />
+          <div style={{ height: `${Math.max(1, size?.blocks ?? 1) * WHAT_GAP}px` }} />
+        </>
       )}
+    </section>
+  )
+}
+
+/** the pictures block before its pictures: the heading and a frame where the first one goes */
+function PictureBones() {
+  return (
+    <section className="pictures">
+      <h2>Pictures</h2>
+      <div className="bone-picture" />
+    </section>
+  )
+}
+
+/** a grey stand-in for a run of text, one line high in the line it sits in */
+function Bone({ width }: { width: string }) {
+  return <span className="bone" style={{ width }} />
+}
+
+/** stand-in lines of a paragraph, the last one short, as a paragraph ends */
+function BoneLines({ lines, className = '' }: { lines: number; className?: string }) {
+  return (
+    <div className={`bone-lines ${className}`} aria-hidden="true">
+      {Array.from({ length: lines }, (_, i) => (
+        <span key={i} className="bone-line">
+          <Bone width={i === lines - 1 ? '58%' : i % 3 === 1 ? '94%' : '100%'} />
+        </span>
+      ))}
     </div>
   )
 }
@@ -315,7 +489,7 @@ function ReaderBody({
       <div className="reader-main">
         <div className="reader-facts">
           {copy && <span className={`tape w-${wait}`}>{copy.tape}</span>}
-          <span title={`Filed ${fullDate(summary.created)}${summary.closed ? `, done ${fullDate(summary.closed)}` : ''}`}>{statusSentence(detail)}</span>
+          <span title={`Filed ${fullDate(summary.created)}${summary.closed ? `, done ${fullDate(summary.closed)}` : ''}`}>{statusSentence(summary, detail.closeReason)}</span>
         </div>
 
         <section className="now" data-fresh={freshNote || undefined} key={freshNote ? latest?.id : 'now'}>
@@ -883,10 +1057,9 @@ function PictureBlock({ detail, onPicture }: { detail: BeadDetail; onPicture: (k
   )
 }
 
-function statusSentence(detail: BeadDetail): string {
-  const s = detail.summary
+function statusSentence(s: BeadSummary, closeReason: string): string {
   const parts: string[] = []
-  if (s.status === 'closed') parts.push(`Done${s.closed ? ` ${ago(s.closed)}` : ''}${detail.closeReason ? `: ${detail.closeReason}` : ''}`)
+  if (s.status === 'closed') parts.push(`Done${s.closed ? ` ${ago(s.closed)}` : ''}${closeReason ? `: ${closeReason}` : ''}`)
   else if (s.status === 'in_progress') parts.push('An agent is on it')
   else if (s.status === 'blocked') parts.push('Blocked')
   else if (s.status === 'deferred') parts.push('Snoozed')

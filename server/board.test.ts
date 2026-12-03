@@ -4,7 +4,7 @@
 // bead here is made up
 import { describe, expect, it } from 'vitest'
 import type { Comment, Issue, IssueWithComments } from './bd'
-import { askView, buildBoard, detailOf, shippedAt, shippedNote, tryView } from './board'
+import { askView, buildBoard, descSize, detailOf, shippedAt, shippedNote, tryView } from './board'
 import { resolveConfig } from './config'
 import { tryEntries } from './tries'
 
@@ -222,5 +222,30 @@ describe('the check and the question in the reader', () => {
     const detail = detailOf(model, 'd-1', config, HUMAN)!
     expect(detail.tryKit?.live).toBe(false)
     expect(detail.ask?.live).toBe(false)
+  })
+})
+
+describe('what the reader draws before the detail arrives', () => {
+  it('sizes the description in characters and blocks', () => {
+    expect(descSize('')).toEqual({ chars: 0, blocks: 0 })
+    expect(descSize(null)).toEqual({ chars: 0, blocks: 0 })
+    expect(descSize('one line')).toEqual({ chars: 8, blocks: 1 })
+    expect(descSize('para one\n\n- a\n- b\n\npara two')).toEqual({ chars: 27, blocks: 4 })
+  })
+
+  it('carries the open ask and the check to try, as the detail reads them, and nothing for a plain bead', () => {
+    const board = build([
+      entry(issue('r-ask', { metadata: ASK, labels: ['needs-human'] })),
+      entry(issue('r-try', { labels: ['try-it'], metadata: KIT })),
+      entry(issue('r-plain', { description: 'just words' })),
+    ])
+    const of = (id: string) => board.beads.find((b) => b.id === id)!
+    const ask = detailOf(board, 'r-ask', config, HUMAN)!
+    const check = detailOf(board, 'r-try', config, HUMAN)!
+    expect(of('r-ask').cards).toEqual({ tryKit: null, ask: ask.ask, clearable: ask.clearable })
+    expect(of('r-ask').cards?.clearable).toEqual(['needs-human'])
+    expect(of('r-try').cards).toEqual({ tryKit: check.tryKit, ask: null, clearable: check.clearable })
+    expect(of('r-plain').cards).toBeNull()
+    expect(of('r-plain').descSize).toEqual({ chars: 10, blocks: 1 })
   })
 })

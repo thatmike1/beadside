@@ -15,8 +15,8 @@
 .settings-trigger[aria-expanded='true'] {
   --face: var(--ink);
   --face-hover: var(--ink);
-  --fg: #fff;
-  --sh-ink: #a9abb0;
+  --fg: var(--on-ink);
+  --sh-ink: var(--sh-on);
 }
 .settings-panel {
   position: absolute;
@@ -30,7 +30,7 @@
   border: 2px solid var(--ink);
   border-radius: 12px;
   background: var(--paper-2);
-  box-shadow: 0 28px 56px -24px rgba(30, 32, 35, 0.4);
+  box-shadow: 0 28px 56px -24px rgb(var(--shade) / 0.4);
   transform-origin: calc(100% - 22px) -8px;
   opacity: 0;
   transform: scale(0.96) translateY(-4px);
@@ -149,7 +149,7 @@
   margin-top: -7px;
   border-radius: 50%;
   border: 2px solid var(--ink);
-  background: #fff;
+  background: var(--surface);
   transition: scale 120ms ease;
 }
 .setting input[type='range']::-moz-range-thumb {
@@ -157,7 +157,7 @@
   height: 16px;
   border-radius: 50%;
   border: 2px solid var(--ink);
-  background: #fff;
+  background: var(--surface);
 }
 .setting input[type='range']:active::-webkit-slider-thumb {
   scale: 1.12;
@@ -186,7 +186,7 @@
   font-weight: 600;
   font-size: 14px;
   cursor: pointer;
-  background: #fff;
+  background: var(--surface);
   transition:
     background-color 140ms ease,
     color 140ms ease;
@@ -198,7 +198,7 @@
 }
 .choice-option:has(input:checked) {
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 .choice-option:has(input:focus-visible) {
   outline: 2px solid var(--ink);

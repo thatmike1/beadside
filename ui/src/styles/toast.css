@@ -37,15 +37,15 @@
   background: var(--ink);
   border-radius: 10px;
   box-shadow:
-    0 1px 2px rgba(30, 32, 35, 0.22),
-    0 10px 28px -6px rgba(30, 32, 35, 0.42);
+    0 1px 2px rgb(var(--shade) / 0.22),
+    0 10px 28px -6px rgb(var(--shade) / 0.42);
   font-size: 15px;
   font-weight: 560;
-  color: #f4f4f0;
+  color: var(--on-ink);
 }
 .toast-card.is-error {
   background: var(--decide);
-  color: #fff;
+  color: var(--on-ink);
 }
 .toast-text {
   min-width: 0;
@@ -55,7 +55,7 @@
 .toast-undo {
   --sh: 2px;
   /* on the ink card its press shadow is a light grey, so the press still reads */
-  --sh-ink: #8d9096;
+  --sh-ink: var(--sh-on);
   flex: none;
   padding: 5px 14px;
   font-family: var(--display);
@@ -69,12 +69,12 @@
   border-radius: 6px;
   font-size: 20px;
   line-height: 1;
-  color: rgba(255, 255, 255, 0.62);
+  color: color-mix(in srgb, var(--on-ink) 62%, transparent);
 }
 @media (hover: hover) and (pointer: fine) {
   .toast-dismiss:hover {
-    background: rgba(255, 255, 255, 0.14);
-    color: #fff;
+    background: color-mix(in srgb, var(--on-ink) 14%, transparent);
+    color: var(--on-ink);
   }
 }
 .has-reader .toast-host {
