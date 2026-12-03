@@ -129,6 +129,18 @@ export function dueText(due: string, now: Date): string {
   return new Date(t).toDateString() === now.toDateString() ? 'due today' : `due ${shortDate(t, now)}`
 }
 
+/**
+ * the due words of a row in Loose ends. once settled the row says what is true now, the new date,
+ * never the overdue it was; until the new date shows, nothing
+ */
+export function dueRowWords(due: string | null, settled: boolean, now: Date): { why: string; hot: boolean } {
+  if (!settled) return due ? { why: dueText(due, now), hot: dueState({ status: 'open', due }, now) === 'overdue' } : { why: '', hot: false }
+  if (!due) return { why: 'no due date now', hot: false }
+  const t = time(due)
+  if (Number.isNaN(t) || t < now.getTime()) return { why: '', hot: false }
+  return { why: `now ${dueText(due, now)}`, hot: false }
+}
+
 /** "untouched 45 days, since 19 Oct" */
 export function untouchedText(bead: Pick<BeadSummary, 'updated'>, now: Date): string {
   return `untouched ${daysUntouched(bead, now)} days, since ${shortDate(time(bead.updated), now)}`

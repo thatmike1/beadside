@@ -9,7 +9,7 @@ import { DatePick } from '../components/due-controls'
 import { plural } from '../format'
 import { useHeldList } from '../held-list'
 import { HomeIcon } from '../home-mark'
-import { dueState, dueText, dueWords, settledText, STALE_CLOSE_REASON, untouchedText, type LooseAction } from '../loose-ends'
+import { dueRowWords, dueWords, settledText, STALE_CLOSE_REASON, untouchedText, type LooseAction } from '../loose-ends'
 import type { Model } from '../model'
 import { READ_ONLY_WHY } from '../read-only'
 import { useLooseEnds } from '../use-loose-ends'
@@ -135,7 +135,9 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
             {due.rows.map((bead) => {
               const mark = settled(bead.id)
               const gone = due.left.has(bead.id)
-              const state = dueState(bead, now)
+              // a row held after it left the list keeps its old bead; the board has the new date
+              const live = model.byId.get(bead.id) ?? bead
+              const words = dueRowWords(live.due, mark !== null, now)
               return (
                 <LooseRow
                   key={bead.id}
@@ -143,8 +145,8 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
                   model={model}
                   selected={selected === bead.id}
                   onOpen={onOpen}
-                  why={bead.due ? dueText(bead.due, now) : ''}
-                  hot={state === 'overdue'}
+                  why={words.why}
+                  hot={words.hot}
                   settled={mark ? settledText(mark.action) : gone ? 'off the list' : null}
                   failed={done[bead.id]?.result?.saved === false ? done[bead.id]!.result!.message : null}
                 >

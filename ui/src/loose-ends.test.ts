@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BeadSummary } from './board-types'
-import { dailyPicks, dueState, dueWords, isStale, looseEnds, localDay } from './loose-ends'
+import { dailyPicks, dueRowWords, dueState, dueWords, isStale, looseEnds, localDay } from './loose-ends'
 
 const now = new Date(2026, 11, 3, 9, 0) // 3 Dec 2026, 09:00 local
 
@@ -112,5 +112,18 @@ describe('dueWords', () => {
   it('words one bead three weeks late as overdue only', () => {
     const late = bead('late', { due: new Date(2026, 10, 12).toISOString() })
     expect(dueWords(looseEnds([late], now, []).due)).toEqual(['1 overdue'])
+  })
+})
+
+describe('a due row once settled', () => {
+  const now = new Date('2026-12-03T12:00:00')
+  it('says overdue in red until it is settled', () => {
+    expect(dueRowWords('2026-11-20T09:00:00', false, now)).toEqual({ why: 'overdue, was due 20 Nov', hot: true })
+  })
+  it('names the new date once re-dated, never the overdue it was', () => {
+    expect(dueRowWords('2026-12-10T12:00:00', true, now)).toEqual({ why: 'now due 10 Dec', hot: false })
+    // the new date has not shown yet: the settled words say what happened, the old date says nothing
+    expect(dueRowWords('2026-11-20T09:00:00', true, now)).toEqual({ why: '', hot: false })
+    expect(dueRowWords(null, true, now)).toEqual({ why: 'no due date now', hot: false })
   })
 })
