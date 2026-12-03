@@ -258,9 +258,11 @@
   .reader-tools .close::after,
   .segmented button::after {
     border-image: var(--sq-edge, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M1,12C1,1.935 1.935,1 12,1L24,1C34.065,1 35,1.935 35,12L35,24C35,34.065 34.065,35 24,35L12,35C1.935,35 1,34.065 1,24Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 12 / 12px / 0 stretch);
+    clip-path: shape(from 0 12px, curve to 12px 0 with 0 1.02px / 1.02px 0, hline to calc(100% - 12px), curve to 100% 12px with calc(100% - 1.02px) 0 / 100% 1.02px, vline to calc(100% - 12px), curve to calc(100% - 12px) 100% with 100% calc(100% - 1.02px) / calc(100% - 1.02px) 100%, hline to 12px, curve to 0 calc(100% - 12px) with 1.02px 100% / 0 calc(100% - 1.02px), close);
   }
   .press.mini::after {
     border-image: var(--sq-edge, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='27' height='27' viewBox='0 0 27 27'%3E%3Cpath d='M1,9C1,1.68 1.68,1 9,1L18,1C25.32,1 26,1.68 26,9L26,18C26,25.32 25.32,26 18,26L9,26C1.68,26 1,25.32 1,18Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 9 / 9px / 0 stretch);
+    clip-path: shape(from 0 9px, curve to 9px 0 with 0 0.765px / 0.765px 0, hline to calc(100% - 9px), curve to 100% 9px with calc(100% - 0.765px) 0 / 100% 0.765px, vline to calc(100% - 9px), curve to calc(100% - 9px) 100% with 100% calc(100% - 0.765px) / calc(100% - 0.765px) 100%, hline to 9px, curve to 0 calc(100% - 9px) with 0.765px 100% / 0 calc(100% - 0.765px), close);
   }
   .chip.lean {
     --sq-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M1,12C1,1.935 1.935,1 12,1L24,1C34.065,1 35,1.935 35,12L35,24C35,34.065 34.065,35 24,35L12,35C1.935,35 1,34.065 1,24Z' fill='none' stroke='%23c2255c' stroke-width='2'/%3E%3C/svg%3E") 12 / 12px / 0 stretch;
@@ -406,6 +408,7 @@
   .search input {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M1,12C1,1.935 1.935,1 12,1L24,1C34.065,1 35,1.935 35,12L35,24C35,34.065 34.065,35 24,35L12,35C1.935,35 1,34.065 1,24Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 12 / 12px / 0 stretch;
     box-shadow: none;
+    clip-path: shape(from 0 12px, curve to 12px 0 with 0 1.02px / 1.02px 0, hline to calc(100% - 12px), curve to 100% 12px with calc(100% - 1.02px) 0 / 100% 1.02px, vline to calc(100% - 12px), curve to calc(100% - 12px) 100% with 100% calc(100% - 1.02px) / calc(100% - 1.02px) 100%, hline to 12px, curve to 0 calc(100% - 12px) with 1.02px 100% / 0 calc(100% - 1.02px), close);
   }
   .search input:focus {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M3.5,12C3.5,4.223 4.223,3.5 12,3.5L24,3.5C31.777,3.5 32.5,4.223 32.5,12L32.5,24C32.5,31.777 31.777,32.5 24,32.5L12,32.5C4.223,32.5 3.5,31.777 3.5,24Z' fill='none' stroke='%23e8e2fb' stroke-width='3'/%3E%3Cpath d='M1,12C1,1.935 1.935,1 12,1L24,1C34.065,1 35,1.935 35,12L35,24C35,34.065 34.065,35 24,35L12,35C1.935,35 1,34.065 1,24Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 12 / 12px / 0 stretch;
@@ -413,6 +416,7 @@
   }
   .toast-card {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M1,16C1,2.275 2.275,1 16,1L32,1C45.725,1 47,2.275 47,16L47,32C47,45.725 45.725,47 32,47L16,47C2.275,47 1,45.725 1,32Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 16 / 16px / 0 stretch;
+    clip-path: shape(from 0 16px, curve to 16px 0 with 0 1.36px / 1.36px 0, hline to calc(100% - 16px), curve to 100% 16px with calc(100% - 1.36px) 0 / 100% 1.36px, vline to calc(100% - 16px), curve to calc(100% - 16px) 100% with 100% calc(100% - 1.36px) / calc(100% - 1.36px) 100%, hline to 16px, curve to 0 calc(100% - 16px) with 1.36px 100% / 0 calc(100% - 1.36px), close);
   }
   .toast-card.is-error {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M1,16C1,2.275 2.275,1 16,1L32,1C45.725,1 47,2.275 47,16L47,32C47,45.725 45.725,47 32,47L16,47C2.275,47 1,45.725 1,32Z' fill='none' stroke='%23c2255c' stroke-width='2'/%3E%3C/svg%3E") 16 / 16px / 0 stretch;
@@ -422,6 +426,7 @@
   }
   .choice-option {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3E%3Cpath d='M1,10C1,1.765 1.765,1 10,1L20,1C28.235,1 29,1.765 29,10L29,20C29,28.235 28.235,29 20,29L10,29C1.765,29 1,28.235 1,20Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 10 / 10px / 0 stretch;
+    clip-path: shape(from 0 10px, curve to 10px 0 with 0 0.85px / 0.85px 0, hline to calc(100% - 10px), curve to 100% 10px with calc(100% - 0.85px) 0 / 100% 0.85px, vline to calc(100% - 10px), curve to calc(100% - 10px) 100% with 100% calc(100% - 0.85px) / calc(100% - 0.85px) 100%, hline to 10px, curve to 0 calc(100% - 10px) with 0.85px 100% / 0 calc(100% - 0.85px), close);
   }
   .swatch {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3E%3Cpath d='M1,10C1,1.765 1.765,1 10,1L20,1C28.235,1 29,1.765 29,10L29,20C29,28.235 28.235,29 20,29L10,29C1.765,29 1,28.235 1,20Z' fill='none' stroke='rgba(30,32,35,0.24)' stroke-width='2'/%3E%3C/svg%3E") 10 / 10px / 0 stretch;
@@ -432,12 +437,14 @@
   .lightbox-actions button,
   .lightbox-actions a {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M0.5,12C0.5,1.478 1.478,0.5 12,0.5L24,0.5C34.523,0.5 35.5,1.478 35.5,12L35.5,24C35.5,34.523 34.523,35.5 24,35.5L12,35.5C1.478,35.5 0.5,34.523 0.5,24Z' fill='none' stroke='rgba(255,255,255,0.3)' stroke-width='1'/%3E%3C/svg%3E") 12 / 12px / 0 stretch;
+    clip-path: shape(from 0 12px, curve to 12px 0 with 0 1.02px / 1.02px 0, hline to calc(100% - 12px), curve to 100% 12px with calc(100% - 1.02px) 0 / 100% 1.02px, vline to calc(100% - 12px), curve to calc(100% - 12px) 100% with 100% calc(100% - 1.02px) / calc(100% - 1.02px) 100%, hline to 12px, curve to 0 calc(100% - 12px) with 1.02px 100% / 0 calc(100% - 1.02px), close);
   }
   .capture input,
   .note-box textarea,
   .ask-box,
   .verdict-note textarea {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M0.75,12C0.75,1.706 1.706,0.75 12,0.75L24,0.75C34.294,0.75 35.25,1.706 35.25,12L35.25,24C35.25,34.294 34.294,35.25 24,35.25L12,35.25C1.706,35.25 0.75,34.294 0.75,24Z' fill='none' stroke='rgba(30,32,35,0.24)' stroke-width='1.5'/%3E%3C/svg%3E") 12 / 12px / 0 stretch;
+    clip-path: shape(from 0 12px, curve to 12px 0 with 0 1.02px / 1.02px 0, hline to calc(100% - 12px), curve to 100% 12px with calc(100% - 1.02px) 0 / 100% 1.02px, vline to calc(100% - 12px), curve to calc(100% - 12px) 100% with 100% calc(100% - 1.02px) / calc(100% - 1.02px) 100%, hline to 12px, curve to 0 calc(100% - 12px) with 1.02px 100% / 0 calc(100% - 1.02px), close);
   }
   .capture input:focus,
   .note-box textarea:focus,
@@ -449,6 +456,7 @@
   :is(.date-pick, .label-add) input,
   .manage-sub input:not([type="date"]) {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='27' height='27' viewBox='0 0 27 27'%3E%3Cpath d='M0.75,9C0.75,1.451 1.451,0.75 9,0.75L18,0.75C25.549,0.75 26.25,1.451 26.25,9L26.25,18C26.25,25.549 25.549,26.25 18,26.25L9,26.25C1.451,26.25 0.75,25.549 0.75,18Z' fill='none' stroke='rgba(30,32,35,0.24)' stroke-width='1.5'/%3E%3C/svg%3E") 9 / 9px / 0 stretch;
+    clip-path: shape(from 0 9px, curve to 9px 0 with 0 0.765px / 0.765px 0, hline to calc(100% - 9px), curve to 100% 9px with calc(100% - 0.765px) 0 / 100% 0.765px, vline to calc(100% - 9px), curve to calc(100% - 9px) 100% with 100% calc(100% - 0.765px) / calc(100% - 0.765px) 100%, hline to 9px, curve to 0 calc(100% - 9px) with 0.765px 100% / 0 calc(100% - 0.765px), close);
   }
   :is(.date-pick, .label-add, .manage-sub) input:focus {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='27' height='27' viewBox='0 0 27 27'%3E%3Cpath d='M0.75,9C0.75,1.451 1.451,0.75 9,0.75L18,0.75C25.549,0.75 26.25,1.451 26.25,9L26.25,18C26.25,25.549 25.549,26.25 18,26.25L9,26.25C1.451,26.25 0.75,25.549 0.75,18Z' fill='none' stroke='%231e2023' stroke-width='1.5'/%3E%3C/svg%3E") 9 / 9px / 0 stretch;

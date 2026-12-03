@@ -115,9 +115,9 @@ export function MaxPanel({
         <div className="max-scroll">
           <header className="max-head">
             {head}
-            <button type="button" className="press max-restore" onClick={restore} title="Back to the board (Esc)">
+            <button type="button" className="press max-restore" onClick={restore} title="Back to the board (Esc)" aria-label="Back to the board">
               <Minimize2 size={16} strokeWidth={2.5} aria-hidden="true" />
-              Back to the board
+              <span className="max-restore-label">Back to the board</span>
               <kbd>Esc</kbd>
             </button>
           </header>

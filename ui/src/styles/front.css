@@ -627,3 +627,38 @@
   color: var(--ink-2);
   font-weight: 600;
 }
+
+/* a phone: the head wraps, the restore button keeps its icon and drops its words */
+@media (max-width: 600px) {
+  .max-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding-top: 16px;
+  }
+  .max-head .lane-count {
+    font-size: 56px;
+  }
+  .max-head .lane-name {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .max-restore {
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+  .max-restore :is(.max-restore-label, kbd) {
+    display: none;
+  }
+  .max-head .side-head {
+    flex: 1 1 100%;
+    order: 2;
+  }
+  /* the latest word on a strand takes the full width under its name and thread */
+  .strands.wide .strand {
+    grid-template-columns: minmax(120px, 36%) minmax(0, 1fr);
+  }
+  .strand-latest {
+    grid-column: 1 / -1;
+  }
+}

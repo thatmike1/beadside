@@ -163,6 +163,8 @@ mark {
    shadow: nothing presses it */
 .search-icon {
   position: absolute;
+  /* above the box: a clipped box (squircle.css, firefox) paints over what comes before it */
+  z-index: 1;
   left: 13px;
   top: 50%;
   translate: 0 -50%;
@@ -1193,12 +1195,27 @@ code,
 /* ---------- narrow ---------- */
 
 @media (max-width: 900px) {
+  :root {
+    /* two rows: the tabs and settings, then search */
+    --mast-h: 111px;
+  }
   .masthead {
     flex-wrap: wrap;
+    row-gap: 10px;
   }
   .search {
     order: 3;
     flex-basis: 100%;
+  }
+  /* the tabs scroll sideways rather than push settings onto a row of its own; the padding
+     keeps their shadows inside the scroll box */
+  .tabs {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: -2px 0 -6px -2px;
+    padding: 2px 6px 6px 2px;
   }
   .freshness {
     display: none;

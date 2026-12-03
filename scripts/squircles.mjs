@@ -128,21 +128,23 @@ const FILLS = [
   ['.reader-tools .id', 9, 'focus'],
 ]
 
-// bordered surfaces: [selector, radius, stroke width, colour, focus glow]
+// bordered surfaces: [selector, radius, stroke width, colour, focus glow, clip]. a clipped one's
+// background fills the curve right up to the stroke; the settings panel and the swatches carry a
+// shadow or ring outside themselves, which a clip would cut, so they keep the round background
 const BORDERS = [
-  ['.search input', 12, 2, 'ink'],
+  ['.search input', 12, 2, 'ink', null, true],
   ['.search input:focus', 12, 2, 'ink', { width: 3, color: '#e8e2fb' }],
-  ['.toast-card', 16, 2, 'ink'],
+  ['.toast-card', 16, 2, 'ink', null, true],
   ['.toast-card.is-error', 16, 2, 'decide'],
   ['.settings-panel', 18, 2, 'ink'],
-  ['.choice-option', 10, 2, 'ink'],
+  ['.choice-option', 10, 2, 'ink', null, true],
   ['.swatch', 10, 2, 'line'],
   ['.choice-option:has(input:checked) .swatch', 10, 2, 'ink'],
-  ['.lightbox-actions button,\n.lightbox-actions a', 12, 1, 'white'],
+  ['.lightbox-actions button,\n.lightbox-actions a', 12, 1, 'white', null, true],
   // text boxes: a quiet line at rest, ink while you type
-  ['.capture input,\n.note-box textarea,\n.ask-box,\n.verdict-note textarea', 12, 1.5, 'line'],
+  ['.capture input,\n.note-box textarea,\n.ask-box,\n.verdict-note textarea', 12, 1.5, 'line', null, true],
   ['.capture input:focus,\n.note-box textarea:focus,\n.ask-box:focus,\n.verdict-note textarea:focus', 12, 1.5, 'ink'],
-  [':is(.date-pick, .label-add) input,\n.manage-sub input:not([type="date"])', 9, 1.5, 'line'],
+  [':is(.date-pick, .label-add) input,\n.manage-sub input:not([type="date"])', 9, 1.5, 'line', null, true],
   [':is(.date-pick, .label-add, .manage-sub) input:focus', 9, 1.5, 'ink'],
 ]
 
@@ -199,8 +201,10 @@ ff.push('  /* pressables: the shadow layer is clipped to the curve, the face kee
 const pressSel = (suffix) => PRESS.map((s) => `${s}${suffix}`).join(',\n')
 ffRule(pressSel('::before'), [`clip-path: ${clip(12)}`])
 ffRule('.press.mini::before', [`clip-path: ${clip(9)}`])
-ffRule(pressSel('::after'), [`border-image: var(--sq-edge, ${border(12, 2, 'ink')})`])
-ffRule('.press.mini::after', [`border-image: var(--sq-edge, ${border(9, 2, 'ink')})`])
+// the face is clipped too: a round background under the stroke would leave a sliver at each
+// corner where the shadow layer shows through
+ffRule(pressSel('::after'), [`border-image: var(--sq-edge, ${border(12, 2, 'ink')})`, `clip-path: ${clip(12)}`])
+ffRule('.press.mini::after', [`border-image: var(--sq-edge, ${border(9, 2, 'ink')})`, `clip-path: ${clip(9)}`])
 for (const [sel, color] of pressEdges) ffRule(sel, [`--sq-edge: ${border(12, 2, color)}`])
 
 ff.push('  /* filled surfaces */')
@@ -210,8 +214,12 @@ for (const [sel, r, focus] of FILLS) {
 }
 
 ff.push('  /* borders */')
-for (const [sel, r, bw, color, inner] of BORDERS) {
-  ffRule(sel, [`border-image: ${border(r, bw, color, inner)}`, ...(sel.includes(':focus') || sel === '.search input' ? ['box-shadow: none'] : [])])
+for (const [sel, r, bw, color, inner, clipped] of BORDERS) {
+  ffRule(sel, [
+    `border-image: ${border(r, bw, color, inner)}`,
+    ...(sel.includes(':focus') || sel === '.search input' ? ['box-shadow: none'] : []),
+    ...(clipped ? [`clip-path: ${clip(r)}`] : []),
+  ])
 }
 ff.push('  /* selected rows and cards: their ring follows the curve */')
 for (const [sel, r, bw] of RINGS) {
