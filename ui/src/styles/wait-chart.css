@@ -5,32 +5,48 @@
 
 .front .statement {
   container-type: inline-size;
+  max-width: none;
+}
+/* the words and the chart sit side by side only when the statement has the room: it reads its
+   own width, not the window's, so the reader opening beside the board counts */
+.statement-row {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: 64px;
   align-items: end;
-  max-width: none;
 }
-/* the side column is 1 part in 2.3 of the grid, after its 48px gap */
-.front.fit .wait-chart {
+/* the chart's own room: the chart shows only when that is enough to read it */
+.wait-slot {
+  container-type: inline-size;
+  min-width: 0;
+}
+/* the side column is 1 part in 2.3 of the grid, after its 48px gap (100cqi is the statement) */
+.front.fit .wait-slot {
   justify-self: end;
   width: min(100%, calc((100cqi - 48px) / 2.3));
 }
 .statement-words {
   min-width: 0;
 }
-@media (max-width: 1180px) {
-  .front .statement {
+@container (max-width: 1100px) {
+  .statement-row {
     display: block;
   }
+  .wait-slot {
+    display: none;
+  }
+}
+/* fourteen columns under fourteen labels: below this they crowd into each other */
+@container (max-width: 500px) {
   .wait-chart {
     display: none;
   }
 }
 
 .wait-chart {
-  --t: clamp(10px, 0.3vw + 6px, 16px);
-  --gap: clamp(3px, 0.12vw + 1px, 5px);
+  /* sized by the room the chart has (its slot), not by the window */
+  --t: clamp(10px, 0.75cqi + 6px, 16px);
+  --gap: clamp(3px, 0.3cqi + 1px, 5px);
   min-width: 0;
   margin: 0;
 }
@@ -41,7 +57,7 @@
   gap: 2px 12px;
   /* room for a column's +n count above its tiles */
   margin-bottom: 20px;
-  font-size: clamp(13px, 0.2vw + 10px, 16px);
+  font-size: clamp(13px, 0.5cqi + 10px, 16px);
   color: var(--ink-3);
 }
 .wait-chart figcaption b {
@@ -150,7 +166,7 @@
   grid-template-columns: repeat(14, minmax(0, 1fr));
   column-gap: var(--gap);
   margin-top: 5px;
-  font-size: clamp(11px, 0.15vw + 9px, 13px);
+  font-size: clamp(11px, 0.37cqi + 9px, 13px);
   color: var(--ink-3);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

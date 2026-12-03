@@ -3,12 +3,17 @@
    while another is leaving turns round from where it is instead of restarting. a replacing
    toast keeps the card still and only swaps its words */
 
+/* centred by its box, not by a translate: the build merges a `translate` beside a `transform`
+   into nothing, and the transform below is the motion's. the host spans the part of the window
+   the reader leaves free and the card sits in its middle */
 .toast-host {
   position: fixed;
-  left: 50%;
+  left: 16px;
+  right: 16px;
   bottom: 22px;
   z-index: 40;
-  translate: -50% 0;
+  width: fit-content;
+  margin-inline: auto;
   max-width: min(720px, calc(100vw - 32px));
   pointer-events: none;
   opacity: 0;
@@ -73,12 +78,15 @@
   }
 }
 .has-reader .toast-host {
-  /* centred on what is left of the page, clear of the reader */
-  left: calc((100vw - var(--reader-w)) / 2);
+  /* centred on what is left of the page, clear of the reader, and never wider than that */
+  right: calc(var(--reader-w) + 16px);
+  max-width: max(300px, min(720px, calc(100vw - var(--reader-w) - 32px)));
 }
 @media (max-width: 900px) {
+  /* the reader takes the whole phone: the toast sits over it */
   .has-reader .toast-host {
-    left: 50%;
+    right: 16px;
+    max-width: calc(100vw - 32px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

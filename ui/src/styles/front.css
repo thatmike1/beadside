@@ -4,7 +4,7 @@
 /* ---------- the statement ---------- */
 
 .statement h1 {
-  font-size: clamp(34px, 3vw, 74px);
+  font-size: clamp(34px, calc(var(--room) * 3 / 100), 74px);
   font-weight: 680;
   letter-spacing: -0.045em;
   line-height: 1.04;
@@ -15,7 +15,7 @@
 }
 .statement p {
   margin-top: 12px;
-  font-size: clamp(17px, 0.62vw + 9px, 21px);
+  font-size: clamp(17px, calc(var(--room) * 0.62 / 100) + 9px, 21px);
 }
 .statement p .n {
   font-weight: 650;
@@ -62,7 +62,7 @@
   align-items: flex-start;
 }
 .lane-head .lane-count {
-  font-size: clamp(46px, 1.2vw + 30px, 64px);
+  font-size: clamp(46px, calc(var(--room) * 1.2 / 100) + 30px, 64px);
   letter-spacing: -0.06em;
 }
 .lane-name {
@@ -258,7 +258,7 @@
   backdrop-filter: blur(6px);
 }
 .max-panel {
-  --pad: clamp(20px, 1.6vw, 40px);
+  --pad: clamp(20px, calc(var(--room) * 1.6 / 100), 40px);
   position: fixed;
   z-index: 4;
   top: calc(var(--mast-h) + 14px);
@@ -331,13 +331,13 @@
 .max-head .lane-count {
   font-family: var(--display);
   font-weight: 760;
-  font-size: clamp(56px, 2.4vw + 24px, 104px);
+  font-size: clamp(56px, calc(var(--room) * 2.4 / 100) + 24px, 104px);
   line-height: 0.82;
   letter-spacing: -0.065em;
   color: var(--tone, var(--ink-3));
 }
 .max-head h2 {
-  font-size: clamp(26px, 0.8vw + 16px, 38px);
+  font-size: clamp(26px, calc(var(--room) * 0.8 / 100) + 16px, 38px);
   letter-spacing: -0.035em;
 }
 .max-head .takeaway {

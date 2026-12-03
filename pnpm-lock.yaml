@@ -221,6 +221,9 @@ importers:
       concurrently:
         specifier: ^10.0.5
         version: 10.0.5
+      lightningcss:
+        specifier: 1.33.0
+        version: 1.33.0
       tsx:
         specifier: ^4.23.13
         version: 4.23.13

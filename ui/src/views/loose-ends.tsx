@@ -111,7 +111,7 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
           )}
         </h1>
         <p>
-          One click each; a row you settle stays put, dimmed, and the note at the bottom can undo it.
+          One click each; a row you settle stays put, dimmed. A re-date, a snooze or a close can be undone from the note at the bottom; a keep cannot, it only stamps the bead kept.
         </p>
         {readOnly && <p className="write-notice refused">{READ_ONLY_WHY}</p>}
       </header>

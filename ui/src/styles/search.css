@@ -101,7 +101,7 @@
 .search-count {
   font-family: var(--display);
   font-weight: 600;
-  font-size: clamp(24px, 1.1vw + 10px, 34px);
+  font-size: clamp(24px, calc(var(--room) * 1.1 / 100) + 10px, 34px);
   letter-spacing: -0.03em;
   color: var(--ink);
 }

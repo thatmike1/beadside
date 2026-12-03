@@ -50,6 +50,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* the same, when the reader beside the board leaves the view under 1100px (--room) */
+@media (min-width: 2000px) and (max-width: 2039.98px) {
+  :root:has(.app.has-reader) :is(.loose-wall, .loose-wall:is(.due-empty, .stale-empty), .loose-wall.due-empty.stale-empty) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .lane.w-due {
   background: var(--due-fill);
 }
@@ -117,10 +123,13 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* the parts wrap as whole pieces. each separator dot sits in the gap before its part, so a part
+   that wraps to a new line starts flush left and its dot falls outside the box, clipped */
 .loose-sub {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 8px;
+  gap: 0 17px;
+  overflow: hidden;
   font-size: 13px;
   color: var(--ink-3);
 }
@@ -131,9 +140,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.loose-why {
+  position: relative;
+}
 .loose-why::before {
   content: '·';
-  margin-right: 8px;
+  position: absolute;
+  right: calc(100% + 6px);
 }
 .loose-why.hot {
   color: var(--decide);

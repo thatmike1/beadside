@@ -170,6 +170,7 @@ function Statement({ model, onLoose, onOpen }: { model: Model; onLoose: () => vo
     )
   return (
     <header className="statement">
+      <div className="statement-row">
       <div className="statement-words">
         <h1>
           {parts.length === 0 ? (
@@ -194,7 +195,12 @@ function Statement({ model, onLoose, onOpen }: { model: Model; onLoose: () => vo
         {model.pinned.length > 0 && <Pinned beads={model.pinned} />}
         <LooseEndsLine model={model} onGo={onLoose} />
       </div>
-      {chart && <WaitChart model={model} onOpen={onOpen} />}
+      {chart && (
+        <div className="wait-slot">
+          <WaitChart model={model} onOpen={onOpen} />
+        </div>
+      )}
+      </div>
     </header>
   )
 }

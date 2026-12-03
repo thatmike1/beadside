@@ -45,6 +45,16 @@
     --reader-w: clamp(900px, 36vw, 1280px);
   }
 }
+/* the room the views have: the window, less the reader where it opens beside the board instead of
+   over it. type that grows with the screen grows with this, so opening the reader shrinks it */
+:root {
+  --room: 100vw;
+}
+@media (min-width: 2000px) {
+  :root:has(.app.has-reader) {
+    --room: calc(100vw - var(--reader-w) - 40px);
+  }
+}
 
 * {
   box-sizing: border-box;
@@ -351,7 +361,7 @@ mark {
   max-width: 1500px;
 }
 .statement h1 {
-  font-size: clamp(30px, 2.4vw, 46px);
+  font-size: clamp(30px, calc(var(--room) * 2.4 / 100), 46px);
   letter-spacing: -0.03em;
   line-height: 1.1;
 }
@@ -490,7 +500,7 @@ mark {
   max-width: 1400px;
 }
 .home-head h1 {
-  font-size: clamp(32px, 2.6vw, 48px);
+  font-size: clamp(32px, calc(var(--room) * 2.6 / 100), 48px);
   letter-spacing: -0.035em;
   margin: 8px 0 10px;
 }
@@ -518,6 +528,12 @@ mark {
   .home-body {
     grid-template-columns: minmax(0, 1fr) minmax(340px, 36%);
     align-items: start;
+  }
+}
+/* one column again when the reader beside the board leaves the view under 1200px (--room) */
+@media (min-width: 2000px) and (max-width: 2139.98px) {
+  :root:has(.app.has-reader) .home-body {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .home-lists {
@@ -1412,7 +1428,7 @@ code,
 
 .statement h1 {
   font-weight: 650;
-  font-size: clamp(32px, 2.5vw, 50px);
+  font-size: clamp(32px, calc(var(--room) * 2.5 / 100), 50px);
   letter-spacing: -0.035em;
 }
 .lane-count,
@@ -2143,7 +2159,7 @@ button.sb[aria-current='true'] {
   text-decoration: underline;
 }
 .run-title {
-  font-size: clamp(28px, 2.3vw, 42px);
+  font-size: clamp(28px, calc(var(--room) * 2.3 / 100), 42px);
   letter-spacing: -0.03em;
   line-height: 1.12;
   margin: 10px 0 6px;
@@ -2489,6 +2505,8 @@ button.sb[aria-current='true'] {
   font-weight: 600;
 }
 .earlier-size {
+  /* the dot and the count wrap as one piece, so a line never starts with the dot */
+  white-space: nowrap;
   margin-left: 8px;
   color: var(--ink-3);
   font-weight: 500;
