@@ -18,6 +18,7 @@ import { WAIT_COPY, type Model } from '../model'
 import { usePresence } from '../presence'
 import type { Maxed } from '../route'
 import { LooseEndsLine } from './loose-ends'
+import { useSettings } from '../settings'
 
 interface Nav {
   model: Model
@@ -150,6 +151,7 @@ function MaxButton({ label, onClick }: { label: string; onClick: () => void }) {
 }
 
 function Statement({ model, onLoose, onOpen }: { model: Model; onLoose: () => void; onOpen: (id: string) => void }) {
+  const chart = useSettings().waitChart === 'show'
   const calls = model.wall.decide.length + model.wall.ask.length + model.wall.quick.length
   const replies = model.wall.reply.length
   const talks = model.wall.talk.length
@@ -192,7 +194,7 @@ function Statement({ model, onLoose, onOpen }: { model: Model; onLoose: () => vo
         {model.pinned.length > 0 && <Pinned beads={model.pinned} />}
         <LooseEndsLine model={model} onGo={onLoose} />
       </div>
-      <WaitChart model={model} onOpen={onOpen} />
+      {chart && <WaitChart model={model} onOpen={onOpen} />}
     </header>
   )
 }

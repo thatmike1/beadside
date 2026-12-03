@@ -18,6 +18,8 @@ export interface Settings {
   gradientStrength: number
   /** full: every move. calm: fades, nothing travels. off: nothing moves */
   motion: MotionChoice
+  /** the chart beside the headline that shows how long each waiting thing has waited */
+  waitChart: 'show' | 'hide'
 }
 
 export const DEFAULTS: Settings = {
@@ -25,6 +27,7 @@ export const DEFAULTS: Settings = {
   gradient: 'off',
   gradientStrength: 60,
   motion: 'full',
+  waitChart: 'show',
 }
 
 export const STORAGE_KEY = 'beadside.settings'
@@ -101,6 +104,21 @@ export const SETTINGS_PANEL: PanelSection[] = [
         max: 100,
         step: 1,
         idle: (s) => s.gradient === 'off',
+      },
+    ],
+  },
+  {
+    title: 'Front page',
+    controls: [
+      {
+        kind: 'choice',
+        key: 'waitChart',
+        label: 'How long things have waited',
+        options: [
+          { value: 'show', label: 'Show' },
+          { value: 'hide', label: 'Hide' },
+        ],
+        note: (s) => (s.waitChart === 'show' ? 'A chart beside the headline, on screens wide enough for it.' : 'The headline stands alone.'),
       },
     ],
   },
