@@ -1,14 +1,19 @@
 // the ready-to-try run-through: one shipped bead at a time with its check kit, a verdict, and on
-// to the next, so a whole pile goes in one sitting. verdicts go to the server like everywhere
-// else (and come back "not saved" in the prototype); the run remembers them for this sitting
-import { useEffect, useState } from 'react'
+// to the next, so a whole pile goes in one sitting. Works sends at once; Still broken and
+// Couldn't check open a short note first, and the open one sends. the list holds its rows for the
+// sitting: a bead a verdict settled leaves the board but stays here with its mark
+import { useEffect, useRef, useState } from 'react'
 import { pictureUrl, useDetail } from '../api'
 import { writes, type WriteResult } from '../writes'
 import type { BeadSummary } from '../board-types'
 import { useLightbox } from '../components/lightbox'
+import { VerdictNote } from '../components/reader'
 import { ago, plural } from '../format'
+import { useHeldList } from '../held-list'
 import { HomeIcon } from '../home-mark'
 import type { Model } from '../model'
+import { READ_ONLY_WHY, writeTitle } from '../read-only'
+import { pressVerdict, type NoteVerdict } from '../verdict-step'
 
 type Verdict = 'works' | 'broken' | 'cant' | 'skip'
 
@@ -21,30 +26,89 @@ const VERDICTS: { value: Verdict; label: string; key: string; className: string 
 
 const VERDICT_MARK: Record<Verdict, string> = { works: '✓', broken: '✗', cant: '?', skip: '→' }
 
-export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (id: string) => void; onHome: (id: string) => void }) {
-  const tries = model.tries
-  const [index, setIndex] = useState(0)
-  const [given, setGiven] = useState<Record<string, Verdict>>({})
-  const [notice, setNotice] = useState<{ title: string; verdict: string; result: WriteResult } | null>(null)
-  const current: BeadSummary | undefined = tries[Math.min(index, tries.length - 1)]
+/** how long a given verdict shows on its bead before the next one comes up */
+const MOVE_ON_MS = 450
 
-  const next = () => {
-    // the next one without a verdict, wrapping round
-    for (let step = 1; step <= tries.length; step++) {
-      const at = (index + step) % tries.length
-      if (!given[tries[at]!.id]) return setIndex(at)
-    }
-    setIndex(Math.min(index + 1, tries.length - 1))
+/** the next row after `from` with no verdict and still on the board, wrapping round */
+export function nextOpen(rows: { id: string }[], from: number, given: Record<string, unknown>, left: Set<string>): number | null {
+  for (let step = 1; step <= rows.length; step++) {
+    const at = (from + step) % rows.length
+    const id = rows[at]!.id
+    if (!given[id] && !left.has(id)) return at
+  }
+  return null
+}
+
+export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (id: string) => void; onHome: (id: string) => void }) {
+  const { rows: tries, left } = useHeldList(model.tries)
+  const readOnly = model.board.readOnly
+  const [currentId, setCurrentId] = useState<string | null>(null)
+  const [given, setGiven] = useState<Record<string, Verdict>>({})
+  const [asking, setAsking] = useState<NoteVerdict | null>(null)
+  const [note, setNote] = useState('')
+  // verdicts on their way: bd takes seconds per verdict, so the run moves on at once and the
+  // write finishes behind it. a failed one loses its mark and keeps its note for another go
+  const [inFlight, setInFlight] = useState<Record<string, true>>({})
+  const [failures, setFailures] = useState<Record<string, { result: WriteResult; verdict: NoteVerdict | null; note: string }>>({})
+  const box = useRef<HTMLTextAreaElement>(null)
+  const found = tries.findIndex((b) => b.id === currentId)
+  const index = found >= 0 ? found : 0
+  const current: BeadSummary | undefined = tries[index]
+  // the bead on screen right now, for writes that finish after you moved on
+  const shownId = useRef<string | undefined>(current?.id)
+  shownId.current = current?.id
+
+  const goTo = (at: number) => {
+    const bead = tries[Math.max(0, Math.min(at, tries.length - 1))]
+    if (!bead || bead.id === current?.id) return
+    const failure = failures[bead.id]
+    setCurrentId(bead.id)
+    setAsking(failure?.verdict ?? null)
+    setNote(failure?.note ?? '')
   }
 
   const give = async (verdict: Verdict) => {
     if (!current) return
-    setGiven((g) => ({ ...g, [current.id]: verdict }))
-    if (verdict !== 'skip') {
-      const result = await writes.verdict(current, verdict)
-      setNotice({ title: current.title, verdict: VERDICTS.find((v) => v.value === verdict)!.label, result })
-    } else setNotice(null)
-    setTimeout(next, verdict === 'skip' ? 0 : 650)
+    const bead = current
+    const marks = { ...given, [bead.id]: verdict }
+    const after = nextOpen(tries, index, marks, left)
+    if (verdict === 'skip') {
+      setGiven(marks)
+      if (after !== null) goTo(after)
+      return
+    }
+    if (readOnly || inFlight[bead.id] || (left.has(bead.id) && !failures[bead.id])) return
+    const step = pressVerdict(asking, note, verdict)
+    if (step.kind === 'ask') {
+      setAsking(step.verdict)
+      requestAnimationFrame(() => box.current?.focus())
+      return
+    }
+    if (step.kind === 'focus') {
+      box.current?.focus()
+      return
+    }
+    setGiven(marks)
+    setInFlight((f) => ({ ...f, [bead.id]: true }))
+    setFailures(({ [bead.id]: _, ...rest }) => rest)
+    setAsking(null)
+    setNote('')
+    const moving = setTimeout(() => {
+      if (shownId.current === bead.id && after !== null) setCurrentId(tries[after]!.id)
+    }, MOVE_ON_MS)
+    const result = await writes.verdict(bead, step.verdict, step.note)
+    setInFlight(({ [bead.id]: _, ...rest }) => rest)
+    if (!result.saved) {
+      clearTimeout(moving)
+      const back = step.verdict === 'works' ? null : step.verdict
+      setGiven(({ [bead.id]: _, ...rest }) => rest)
+      setFailures((f) => ({ ...f, [bead.id]: { result, verdict: back, note: step.note ?? '' } }))
+      // still on it: put the note back where it was
+      if (shownId.current === bead.id) {
+        setAsking(back)
+        setNote(step.note ?? '')
+      }
+    }
   }
 
   useEffect(() => {
@@ -56,8 +120,13 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
       if (verdict) {
         event.preventDefault()
         void give(verdict.value)
-      } else if (event.key === 'j' || event.key === 'ArrowDown') setIndex((i) => Math.min(i + 1, tries.length - 1))
-      else if (event.key === 'k' || event.key === 'ArrowUp') setIndex((i) => Math.max(i - 1, 0))
+      } else if (event.key === 'j' || event.key === 'ArrowDown') {
+        event.preventDefault()
+        goTo(index + 1)
+      } else if (event.key === 'k' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        goTo(index - 1)
+      }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
@@ -88,19 +157,44 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
         <ol>
           {tries.map((bead, i) => {
             const verdict = given[bead.id]
+            const gone = left.has(bead.id) && !verdict
             return (
               <li key={bead.id}>
-                <button type="button" className={`run-item ${i === index ? 'on' : ''} ${verdict ? `v-${verdict}` : ''}`} onClick={() => setIndex(i)}>
+                <button
+                  type="button"
+                  className={`run-item ${i === index ? 'on' : ''} ${verdict ? `v-${verdict}` : ''} ${gone ? 'v-gone' : ''} ${inFlight[bead.id] ? 'sending' : ''} ${failures[bead.id] ? 'v-failed' : ''}`}
+                  onClick={() => goTo(i)}
+                  title={gone ? 'settled somewhere else since this sitting started' : undefined}
+                >
                   <HomeIcon mark={model.markOf(bead.id)} size="small" />
                   <span className="run-item-title">{bead.title}</span>
-                  <span className="run-item-mark">{verdict ? VERDICT_MARK[verdict] : ''}</span>
+                  <span className="run-item-mark">{failures[bead.id] ? '!' : verdict ? VERDICT_MARK[verdict] : gone ? '·' : ''}</span>
                 </button>
               </li>
             )
           })}
         </ol>
       </aside>
-      <TryOne key={current.id} bead={current} model={model} verdicts={given} onGive={give} notice={notice} onOpen={onOpen} onHome={onHome} position={index + 1} total={tries.length} />
+      <TryOne
+        key={current.id}
+        bead={current}
+        model={model}
+        verdict={given[current.id]}
+        settled={left.has(current.id) && !failures[current.id]}
+        readOnly={readOnly}
+        sending={!!inFlight[current.id]}
+        asking={asking}
+        note={note}
+        onNote={setNote}
+        onCancelNote={() => setAsking(null)}
+        box={box}
+        failed={failures[current.id]?.result ?? null}
+        onGive={(v) => void give(v)}
+        onOpen={onOpen}
+        onHome={onHome}
+        position={index + 1}
+        total={tries.length}
+      />
     </div>
   )
 }
@@ -108,9 +202,17 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
 function TryOne({
   bead,
   model,
-  verdicts,
+  verdict,
+  settled,
+  readOnly,
+  sending,
+  asking,
+  note,
+  onNote,
+  onCancelNote,
+  box,
+  failed,
   onGive,
-  notice,
   onOpen,
   onHome,
   position,
@@ -118,9 +220,18 @@ function TryOne({
 }: {
   bead: BeadSummary
   model: Model
-  verdicts: Record<string, Verdict>
+  verdict: Verdict | undefined
+  /** off the board already: a verdict here or elsewhere settled it */
+  settled: boolean
+  readOnly: boolean
+  sending: boolean
+  asking: NoteVerdict | null
+  note: string
+  onNote: (text: string) => void
+  onCancelNote: () => void
+  box: React.RefObject<HTMLTextAreaElement | null>
+  failed: WriteResult | null
   onGive: (v: Verdict) => void
-  notice: { title: string; verdict: string; result: WriteResult } | null
   onOpen: (id: string) => void
   onHome: (id: string) => void
   position: number
@@ -132,7 +243,6 @@ function TryOne({
   const home = model.homeOf(bead.id)
   const mark = model.markOf(bead.id)
   const kit = data?.tryKit
-  const verdict = verdicts[bead.id]
   const pictures = data?.pictures ?? bead.pictures
   return (
     <article className="run-one">
@@ -207,15 +317,30 @@ function TryOne({
           {data && !kit && <p className="quiet">This bead has no check kit; its latest update says what to look at.</p>}
 
           <div className="verdicts">
-            {VERDICTS.map((v) => (
-              <button key={v.value} type="button" className={`press verdict ${v.className} ${verdict === v.value ? 'given' : ''}`} onClick={() => onGive(v.value)}>
-                {v.label} <kbd>{v.key}</kbd>
-              </button>
-            ))}
+            {VERDICTS.map((v) => {
+              const writesNow = v.value !== 'skip'
+              const off = writesNow && (readOnly || settled || sending || (asking === v.value && !note.trim()))
+              return (
+                <button
+                  key={v.value}
+                  type="button"
+                  className={`press verdict ${v.className} ${verdict === v.value ? 'given' : ''} ${asking === v.value ? 'asking' : ''}`}
+                  disabled={off}
+                  title={writesNow ? writeTitle(readOnly, settled ? 'already settled' : undefined) : undefined}
+                  onClick={() => onGive(v.value)}
+                >
+                  {asking === v.value ? `Send: ${v.label}` : v.label} <kbd>{v.key}</kbd>
+                </button>
+              )
+            })}
           </div>
-          {notice && (
-            <p className={`write-notice ${notice.result.saved ? 'ok' : 'refused'}`} role="status">
-              {notice.verdict} on “{notice.title}”: {notice.result.message}
+          <VerdictNote asking={asking} note={note} onNote={onNote} box={box} onSend={() => asking && onGive(asking)} onCancel={onCancelNote} short={bead.short} instant />
+          {readOnly && <p className="write-notice refused">{READ_ONLY_WHY} Skip still moves on.</p>}
+          {sending && <p className="quiet small">Saving your verdict; you can move on, it finishes on its own.</p>}
+          {!sending && settled && !readOnly && <p className="quiet small">{verdict && verdict !== 'skip' ? 'Your verdict is on the bead.' : 'Settled elsewhere since this sitting started.'}</p>}
+          {failed && (
+            <p className="write-notice refused" role="status">
+              {failed.message}
             </p>
           )}
           <button type="button" className="link" onClick={() => onOpen(bead.id)}>

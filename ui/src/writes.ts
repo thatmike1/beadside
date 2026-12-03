@@ -37,6 +37,18 @@ export function shortOf(id: string): string {
   return cut > 0 ? id.slice(cut + 1) : id
 }
 
+/**
+ * where bd will put a due date, so the board shows it before the write lands: +3d and +2w count
+ * from now, a bare date is that day's local midnight. anything else waits for the server
+ */
+export function guessDue(due: string, now: Date): string | null {
+  const relative = /^\+(\d+)([dw])$/.exec(due)
+  if (relative) return new Date(now.getTime() + Number(relative[1]) * (relative[2] === 'w' ? 7 : 1) * 86_400_000).toISOString()
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due)
+  if (date) return new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3])).toISOString()
+  return null
+}
+
 /** refreshes what a write to `id` can change: the board, the bead, search */
 export function refresh(id: string | null): void {
   void queryClient.invalidateQueries({ queryKey: keys.board })
@@ -103,24 +115,33 @@ const inverse = (id: string, call: () => Promise<unknown>) => async () => {
 const labelText = (change: { add?: string[]; remove?: string[] }) =>
   [...(change.add ?? []).map((l) => `+${l}`), ...(change.remove ?? []).map((l) => `−${l}`)].join(' ')
 
+/** `clear` takes the waiting labels off; `labels` names them for the toast (the detail's `clearable`) */
+export interface ClearOptions {
+  clear?: boolean
+  labels?: string[]
+}
+
+const clearedText = (options: ClearOptions) =>
+  options.clear ? (options.labels?.length ? `, ${options.labels.join(', ')} cleared` : ', the waiting label cleared') : ''
+
 const STATUS_WORD: Partial<Record<Status, string>> = { closed: 'closed', deferred: 'snoozed', pinned: 'pinned', in_progress: 'in progress', blocked: 'blocked' }
 
 export const writes = {
   /** a note from the human; `clear` takes the waiting labels off (the detail's `clearable`) */
-  note(bead: Pick<BeadSummary, 'id' | 'short'>, text: string, options: { clear?: boolean } = {}): Promise<WriteResult> {
+  note(bead: Pick<BeadSummary, 'id' | 'short'>, text: string, options: ClearOptions = {}): Promise<WriteResult> {
     return run({
       id: bead.id,
       call: () => api.postComment(bead.id, text, options.clear),
-      message: `Note on ${bead.short}${options.clear ? ', the waiting label cleared' : ''}`,
+      message: `Note on ${bead.short}${clearedText(options)}`,
     })
   },
 
   /** answers the stored question with one of its options or free text */
-  answer(bead: Pick<BeadSummary, 'id' | 'short'>, text: string, options: { clear?: boolean } = {}): Promise<WriteResult> {
+  answer(bead: Pick<BeadSummary, 'id' | 'short'>, text: string, options: ClearOptions = {}): Promise<WriteResult> {
     return run({
       id: bead.id,
       call: () => api.answerAsk(bead.id, text, options.clear),
-      message: `Answered ${bead.short}`,
+      message: `Answered ${bead.short}${clearedText(options)}`,
       optimistic: { question: null },
     })
   },
@@ -200,10 +221,12 @@ export const writes = {
   /** re-dates a due bead; undo puts the old date back when there was one */
   due(bead: BeadRef, due: string): Promise<WriteResult> {
     const before = bead.due
+    const guess = guessDue(due, new Date())
     return run({
       id: bead.id,
       call: () => api.setDue(bead.id, due),
       message: `${bead.short} due ${due}`,
+      ...(guess ? { optimistic: { due: guess } } : {}),
       undo: () => (before ? inverse(bead.id, () => api.setDue(bead.id, before)) : null),
     })
   },

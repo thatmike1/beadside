@@ -3,7 +3,9 @@
 // conversation or its own work. each side keeps its own icon so the two never blend
 import { Bot, PenLine } from 'lucide-react'
 import { useState } from 'react'
+import { useSession } from '../api'
 import { writes, type WriteResult } from '../writes'
+import { READ_ONLY_WHY, writeTitle } from '../read-only'
 import type { BeadSummary } from '../board-types'
 import { Entry } from '../components/entry'
 import { ago, plural } from '../format'
@@ -24,9 +26,18 @@ function byWords(bead: BeadSummary): string {
 export function ThoughtsView({ model, selected, onOpen }: { model: Model; selected: string | null; onOpen: (id: string) => void }) {
   const [text, setText] = useState('')
   const [result, setResult] = useState<WriteResult | null>(null)
+  const [sending, setSending] = useState(false)
+  const readOnly = model.board.readOnly
+  const labels = useSession().data?.config.capture.labels ?? []
   const capture = async () => {
-    if (!text.trim()) return
-    setResult(await writes.capture(text))
+    const title = text.trim()
+    if (!title || sending || readOnly) return
+    setSending(true)
+    const answer = await writes.capture(title)
+    setSending(false)
+    setResult(answer)
+    // the toast says what it filed and offers undo; the box is ready for the next one
+    if (answer.saved) setText('')
   }
   const yours = model.thoughts.filter((b) => b.filedBy.kind === 'you' || b.filedBy.kind === 'via')
   const agents = model.thoughts.filter((b) => b.filedBy.kind === 'agent' || b.filedBy.kind === 'unsure')
@@ -83,18 +94,25 @@ export function ThoughtsView({ model, selected, onOpen }: { model: Model; select
       >
         <input
           value={text}
+          disabled={readOnly}
           onChange={(e) => {
             setText(e.target.value)
             setResult(null)
           }}
-          placeholder="Catch a thought before it goes"
+          placeholder={readOnly ? 'Read-only board: nothing saves here' : 'Catch a thought before it goes'}
           aria-label="capture a thought"
         />
-        <button type="submit" className="press primary" disabled={!text.trim()}>
-          Keep it
+        <button type="submit" className="press primary" disabled={!text.trim() || sending || readOnly} title={writeTitle(readOnly)}>
+          {sending ? 'Keeping…' : 'Keep it'}
         </button>
-        {result && <span className={`write-notice ${result.saved ? 'ok' : 'refused'}`}>{result.message}</span>}
       </form>
+      <p className={`capture-hint ${result && !result.saved ? 'write-notice refused' : ''}`} role="status">
+        {result && !result.saved
+          ? result.message
+          : readOnly
+            ? READ_ONLY_WHY
+            : `Files a bead${labels.length ? ` labelled ${labels.join(' and ')}` : ''}. Undo sits in the note at the bottom for a few seconds.`}
+      </p>
       <div className="thought-columns">
         {column('In your words', 'typed into a capture box, or dictated to ChatGPT on the go', yours, YOURS_MARK, 'tc-yours')}
         {column('Written down by an agent', 'an agent filed it from a conversation or its own work', agents, AGENT_MARK, 'tc-agents')}

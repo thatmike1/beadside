@@ -112,3 +112,49 @@ export function looseEnds(beads: BeadSummary[], now: Date, picks: string[]): Loo
     staleTotal: stale.length,
   }
 }
+
+const shortDate = (t: number, now: Date) => {
+  const d = new Date(t)
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+}
+
+/** "overdue, was due 2 Dec", "due today", "due 12 Dec", as master's inbox words it */
+export function dueText(due: string, now: Date): string {
+  const t = time(due)
+  if (Number.isNaN(t)) return 'due date unreadable'
+  if (t < now.getTime()) return new Date(t).toDateString() === now.toDateString() ? 'due today, the hour has passed' : `overdue, was due ${shortDate(t, now)}`
+  return new Date(t).toDateString() === now.toDateString() ? 'due today' : `due ${shortDate(t, now)}`
+}
+
+/** "untouched 45 days, since 19 Oct" */
+export function untouchedText(bead: Pick<BeadSummary, 'updated'>, now: Date): string {
+  return `untouched ${daysUntouched(bead, now)} days, since ${shortDate(time(bead.updated), now)}`
+}
+
+/** what a loose end's button did, for the row it leaves behind */
+export type LooseAction = { kind: 'redate'; due: string } | { kind: 'keep' } | { kind: 'snooze' } | { kind: 'close' }
+
+/** the words a settled row keeps, so you can see what you did before it leaves */
+export function settledText(action: LooseAction): string {
+  switch (action.kind) {
+    case 'redate':
+      return action.due.startsWith('+') ? `re-dated ${action.due.slice(1)} on` : `re-dated to ${action.due}`
+    case 'keep':
+      return 'kept for 30 days'
+    case 'snooze':
+      return 'snoozed four weeks'
+    case 'close':
+      return 'closed as stale'
+  }
+}
+
+/** the reason a stale close leaves on the bead, as master's */
+export const STALE_CLOSE_REASON = 'stale, closed from beadside'
+
+/** a date input's value is a whole date bd reads: 2026-12-24, in a sane year */
+export function validPick(value: string, now: Date): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!m) return false
+  const year = Number(m[1])
+  return year >= now.getFullYear() - 1 && year <= now.getFullYear() + 10 && !Number.isNaN(Date.parse(value))
+}

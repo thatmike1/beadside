@@ -1,16 +1,26 @@
 // the open bead: its latest state first, then what it is, its pictures, what it asks of you, a
 // note box, and the rest of its story below. anything that opens says so with a chevron and how
-// much more there is, and grows open instead of jumping
+// much more there is, and grows open instead of jumping. what you can change about the bead
+// (status, priority, labels, due, keep) sits apart in the side column under Manage, so the
+// reading order stays as it is
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { pictureUrl, useDetail } from '../api'
-import { writes, type Verdict, type WriteResult } from '../writes'
-import type { BeadDetail, CommentView, LinkView } from '../board-types'
+import { pictureUrl, useDetail, useSession } from '../api'
+import { writes, type WriteResult } from '../writes'
+import type { BeadDetail, CommentView, LinkView, NoteReadView } from '../board-types'
 import { ago, fullDate, plural } from '../format'
 import { WAIT_COPY, type Model } from '../model'
 import { HomeIcon } from '../home-mark'
+import { seenHold } from '../seen-hold'
+import { READ_ONLY_WHY, writeTitle } from '../read-only'
+import { NOTE_ASK, pressVerdict, type NoteVerdict } from '../verdict-step'
 import { useLightbox } from './lightbox'
 import { MarkdownText } from './markdown'
+import { Reveal } from './reveal'
+import { Manage } from './reader-manage'
+
+/** reply marks already sent this page, so a double mount never posts twice */
+const marked = new Set<string>()
 
 export function Reader({
   id,
@@ -31,6 +41,24 @@ export function Reader({
     scroller.current?.scrollTo({ top: 0 })
   }, [id])
   const summary = model.byId.get(id)
+
+  // opening an unread agent reply marks it seen everywhere; its row holds its place in the
+  // Replies lane while it is open, then sits there read until a reload or a view switch
+  const readOnly = model.board.readOnly
+  useEffect(() => {
+    const bead = model.byId.get(id)
+    if (!bead?.reply || readOnly) return
+    const key = `${id}@${bead.reply.at}`
+    if (bead.wait !== 'reply' && !marked.has(key)) return
+    seenHold.open(id)
+    if (!marked.has(key)) {
+      marked.add(key)
+      void writes.markSeen(bead)
+    }
+    return () => seenHold.release(id)
+    // only on opening: the mark itself changes the bead
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
 
   return (
     <aside className="reader" aria-label="bead">
@@ -113,6 +141,12 @@ function ReaderBody({
   const latest = detail.comments.at(-1) ?? null
   const earlier = detail.comments.slice(0, -1).reverse()
   const copy = summary.wait ? WAIT_COPY[summary.wait] : null
+  // your latest note carries the read marker, wherever it sits
+  const noteId = [...detail.comments].reverse().find((c) => c.who === 'mike')?.id ?? null
+  const read = (c: CommentView) => (c.id === noteId && !summary.unreadNote ? detail.noteRead : null)
+  // the note box and the ask share whether the waiting labels come off; on, as on master
+  const [clear, setClear] = useState(true)
+  const readOnly = model.board.readOnly
 
   return (
     <div className="reader-grid">
@@ -124,7 +158,7 @@ function ReaderBody({
 
         <section className="now">
           {latest ? (
-            <Latest comment={latest} detail={detail} onPicture={showPicture} />
+            <Latest comment={latest} detail={detail} read={read(latest)} onPicture={showPicture} />
           ) : (
             <>
               <p className="now-who">No updates yet</p>
@@ -146,10 +180,10 @@ function ReaderBody({
           <PictureBlock detail={detail} onPicture={showPicture} />
         </div>
 
-        {detail.ask && <AskBlock detail={detail} />}
-        {detail.tryKit && <TryBlock detail={detail} />}
+        {detail.ask && <AskBlock detail={detail} clear={clear} readOnly={readOnly} />}
+        {detail.tryKit && <TryBlock detail={detail} readOnly={readOnly} />}
 
-        <NoteBox detail={detail} />
+        <NoteBox detail={detail} clear={clear} onClear={setClear} readOnly={readOnly} />
 
         {(detail.notes || detail.design || detail.acceptance) && (
           <Fold title="Notes, design and acceptance">
@@ -166,10 +200,12 @@ function ReaderBody({
               {plural(earlier.length, 'update')} before the latest, newest first. The ones with a chevron open.
             </p>
             {earlier.map((comment) => (
-              <EarlierComment key={comment.id} comment={comment} detail={detail} onPicture={showPicture} />
+              <EarlierComment key={comment.id} comment={comment} detail={detail} read={read(comment)} onPicture={showPicture} />
             ))}
           </section>
         )}
+
+        <Sessions detail={detail} />
       </div>
 
       <div className="reader-side">
@@ -177,13 +213,365 @@ function ReaderBody({
           <PictureBlock detail={detail} onPicture={showPicture} />
         </div>
         <Links links={detail.links} model={model} onOpen={onOpen} onHome={onHome} />
-        <ReaderActions detail={detail} />
+        <Manage detail={detail} model={model} />
         <p className="quiet small facts">
           Filed {fullDate(summary.created)}
-          {summary.closed ? `, done ${fullDate(summary.closed)}` : ''}. Labels: {summary.labels.join(', ') || 'none'}.
+          {summary.closed ? `, done ${fullDate(summary.closed)}` : ''}.
         </p>
       </div>
     </div>
+  )
+}
+
+/** "read by Claude, 3 Dec 14:05" on your latest note, with where that came from on hover, as master words it */
+function ReadTag({ read }: { read: NoteReadView }) {
+  const when = new Date(read.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const title =
+    read.source === 'label'
+      ? `${read.name} took the note flag off ${ago(read.at)}, from bd's audit events`
+      : `the first agent comment after this note, ${ago(read.at)}; this clone has no record of the flag coming off`
+  return (
+    <span className={`read-tag ${read.source === 'label' ? '' : 'guess'}`} title={title}>
+      {read.source === 'label' ? 'read' : 'answered'} by {read.who === 'mike' ? 'you' : read.name}, {when}
+    </span>
+  )
+}
+
+/** the session and notes joins, as master lists them: the sessions that touched it, the lines in notes */
+function Sessions({ detail }: { detail: BeadDetail }) {
+  const sessions = detail.sessions
+  const lines = detail.noteLines
+  if (sessions === null && !lines.length) return null
+  return (
+    <>
+      {sessions !== null && (
+        <section className="joins">
+          <h2>Sessions that touched it</h2>
+          {sessions.length === 0 ? (
+            <p className="quiet small">No session mentions this id.</p>
+          ) : (
+            <ul className="join-list">
+              {sessions.map((s) => (
+                <li key={s.session_id} className="join-row">
+                  <span className="join-day">{new Date(s.day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+                  <span className="join-main">
+                    <a href={s.url} target="_blank" rel="noreferrer">
+                      {s.title}
+                    </a>
+                    {s.prompt && <span className="join-sub">{s.prompt}</span>}
+                  </span>
+                  {s.agent && <span className="join-tag">{s.agent}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {lines.length > 0 && (
+        <section className="joins">
+          <h2>In notes</h2>
+          <ul className="join-list">
+            {lines.map((m, i) => (
+              <li key={`${m.file}:${m.line}:${i}`} className="join-row notes">
+                <span className="join-file">
+                  {m.file}:{m.line}
+                </span>
+                <span className="join-sub">{m.excerpt}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  )
+}
+
+function WriteNotice({ result }: { result: WriteResult | null }) {
+  if (!result || result.saved) return null
+  return (
+    <p className="write-notice refused" role="status">
+      {result.message}
+    </p>
+  )
+}
+
+function NoteBox({ detail, clear, onClear, readOnly }: { detail: BeadDetail; clear: boolean; onClear: (v: boolean) => void; readOnly: boolean }) {
+  const [text, setText] = useState('')
+  const [result, setResult] = useState<WriteResult | null>(null)
+  const [sending, setSending] = useState(false)
+  const session = useSession()
+  const flag = session.data?.config.note.addLabel ?? null
+  const clearable = detail.clearable
+  const willClear = clearable.length > 0 && clear
+  const send = async () => {
+    if (!text.trim() || sending || readOnly) return
+    setSending(true)
+    const answer = await writes.note(detail.summary, text.trim(), clearable.length ? { clear, labels: clearable } : {})
+    setResult(answer)
+    setSending(false)
+    // the text stays when it did not save
+    if (answer.saved) setText('')
+  }
+  return (
+    <section className="note-box">
+      <h2>Leave a note</h2>
+      <p className="takeaway">
+        {readOnly
+          ? READ_ONLY_WHY
+          : `The next agent on this bead reads it first${flag ? `: it goes on as your note and flags the bead ${flag}` : ''}${willClear ? `, and ${clearable.join(', ')} comes off` : ''}.`}
+      </p>
+      <textarea
+        value={text}
+        disabled={readOnly}
+        onChange={(e) => {
+          setText(e.target.value)
+          setResult(null)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault()
+            void send()
+          }
+        }}
+        placeholder={detail.summary.wait === 'decide' ? 'Your call, in a sentence or two' : 'What should happen next'}
+        rows={3}
+      />
+      <div className="note-actions">
+        <button type="button" className="primary" disabled={!text.trim() || sending || readOnly} title={writeTitle(readOnly)} onClick={() => void send()}>
+          {sending ? 'Sending…' : 'Send note'}
+        </button>
+        {clearable.length > 0 && (
+          <label className="clear-toggle">
+            <input type="checkbox" checked={clear} disabled={readOnly} onChange={(e) => onClear(e.target.checked)} />
+            and clear {clearable.join(', ')}
+          </label>
+        )}
+        <span className="quiet small">Ctrl+Enter sends</span>
+      </div>
+      <WriteNotice result={result} />
+    </section>
+  )
+}
+
+function AskBlock({ detail, clear, readOnly }: { detail: BeadDetail; clear: boolean; readOnly: boolean }) {
+  const ask = detail.ask!
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [result, setResult] = useState<WriteResult | null>(null)
+  const [answered, setAnswered] = useState<string | null>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const clearable = detail.clearable
+  const send = async () => {
+    const answer = text.trim()
+    if (!answer || sending || readOnly) return
+    setSending(true)
+    const outcome = await writes.answer(detail.summary, answer, clearable.length ? { clear, labels: clearable } : {})
+    setSending(false)
+    setResult(outcome)
+    if (outcome.saved) setAnswered(answer)
+  }
+  // an option puts its words in the box, ready to send or to add to
+  const pick = (k: string) => {
+    setText((prev) => (!prev.trim() || ask.options.some((o) => o.k === prev.trim()) ? k : prev))
+    setResult(null)
+    box.current?.focus()
+  }
+  if (answered) {
+    return (
+      <section className="ask answered">
+        <h2>{ask.question}</h2>
+        <p className="ask-answer">You answered: {answered}</p>
+        <p className="takeaway">It is on the bead as your note; the next session acts on it.</p>
+      </section>
+    )
+  }
+  return (
+    <section className="ask">
+      <h2>{ask.question}</h2>
+      {ask.why && <p className="takeaway">{ask.why}</p>}
+      {ask.options.length > 0 && (
+        <div className="chips">
+          {ask.options.map((option) => (
+            <button
+              key={option.k}
+              type="button"
+              className={`chip ${ask.lean === option.k ? 'lean' : ''} ${text.trim() === option.k ? 'picked' : ''}`}
+              aria-pressed={text.trim() === option.k}
+              disabled={readOnly}
+              title={writeTitle(readOnly)}
+              onClick={() => pick(option.k)}
+            >
+              {option.k}
+              {option.sub && <small>{option.sub}</small>}
+              {ask.lean === option.k && <small>the agent leans here</small>}
+            </button>
+          ))}
+        </div>
+      )}
+      <textarea
+        ref={box}
+        className="ask-box"
+        value={text}
+        disabled={readOnly}
+        rows={2}
+        aria-label="your answer"
+        placeholder={ask.options.length ? 'Pick an option above, or answer in your own words' : 'Your answer'}
+        onChange={(e) => {
+          setText(e.target.value)
+          setResult(null)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault()
+            void send()
+          }
+        }}
+      />
+      <div className="note-actions">
+        <button type="button" className="primary" disabled={!text.trim() || sending || readOnly} title={writeTitle(readOnly)} onClick={() => void send()}>
+          {sending ? 'Answering…' : 'Answer'}
+        </button>
+        <span className="quiet small">{readOnly ? READ_ONLY_WHY : 'Goes on as your note and marks the question answered.'}</span>
+      </div>
+      <WriteNotice result={result} />
+    </section>
+  )
+}
+
+function TryBlock({ detail, readOnly }: { detail: BeadDetail; readOnly: boolean }) {
+  const kit = detail.tryKit!
+  const [asking, setAsking] = useState<NoteVerdict | null>(null)
+  const [note, setNote] = useState('')
+  const [sending, setSending] = useState<'works' | NoteVerdict | null>(null)
+  const [result, setResult] = useState<WriteResult | null>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const short = detail.summary.short
+  const press = async (pressed: 'works' | NoteVerdict) => {
+    if (sending !== null || readOnly) return
+    const step = pressVerdict(asking, note, pressed)
+    if (step.kind === 'ask') {
+      setAsking(step.verdict)
+      requestAnimationFrame(() => box.current?.focus())
+      return
+    }
+    if (step.kind === 'focus') {
+      box.current?.focus()
+      return
+    }
+    setSending(step.verdict)
+    const outcome = await writes.verdict(detail.summary, step.verdict, step.note)
+    setSending(null)
+    setResult(outcome)
+    if (outcome.saved) {
+      setNote('')
+      setAsking(null)
+    }
+  }
+  return (
+    <section className="try">
+      <h2>{kit.title}</h2>
+      {kit.expect && <p className="takeaway">Works when: {kit.expect}</p>}
+      {kit.steps.length > 0 && (
+        <ol className="steps">
+          {kit.steps.map((step) => (
+            <li key={step.id}>
+              {step.title}
+              {step.note && <small>{step.note}</small>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {kit.kit.length > 0 && (
+        <ul className="kit">
+          {kit.kit.map((item, index) => (
+            <li key={index}>
+              <span className="kit-label">{item.label}</span>
+              {item.href ? (
+                <a href={item.href} target="_blank" rel="noreferrer">
+                  {item.value}
+                </a>
+              ) : (
+                <code>{item.value}</code>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="chips">
+        <button type="button" className="chip good" disabled={sending !== null || readOnly} title={writeTitle(readOnly)} onClick={() => void press('works')}>
+          {sending === 'works' ? 'Closing…' : 'Works'}
+        </button>
+        {(['broken', 'cant'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            className={`chip ${v === 'broken' ? 'bad' : ''} ${asking === v ? 'asking' : ''}`}
+            disabled={sending !== null || readOnly || (asking === v && !note.trim())}
+            title={writeTitle(readOnly)}
+            onClick={() => void press(v)}
+          >
+            {sending === v ? 'Sending…' : asking === v ? `Send: ${NOTE_ASK[v].label}` : NOTE_ASK[v].label}
+          </button>
+        ))}
+      </div>
+      <VerdictNote asking={asking} note={note} onNote={setNote} box={box} onSend={() => asking && void press(asking)} onCancel={() => setAsking(null)} short={short} />
+      {readOnly && <p className="quiet small">{READ_ONLY_WHY}</p>}
+      <WriteNotice result={result} />
+    </section>
+  )
+}
+
+/** the short note Still broken and Couldn't check ask for, grown open under the verdicts */
+export function VerdictNote({
+  asking,
+  note,
+  onNote,
+  box,
+  onSend,
+  onCancel,
+  short,
+  instant = false,
+}: {
+  asking: NoteVerdict | null
+  note: string
+  onNote: (text: string) => void
+  box: React.RefObject<HTMLTextAreaElement | null>
+  onSend: () => void
+  onCancel: () => void
+  short: string
+  /** no grow: the run-through opens it from a key, many times a sitting */
+  instant?: boolean
+}) {
+  // the last one asked keeps its words while the note folds away
+  const last = useRef<NoteVerdict>('broken')
+  if (asking) last.current = asking
+  const shown = asking ?? last.current
+  return (
+    <Reveal open={asking !== null} className={`verdict-note ${instant ? 'instant' : ''}`}>
+      <label className="verdict-note-label">
+        <span>
+          <b>{NOTE_ASK[shown].label}:</b> a note first. It goes on {short} as yours; {NOTE_ASK[shown].after}.
+        </span>
+        <textarea
+          ref={box}
+          value={note}
+          rows={2}
+          placeholder={NOTE_ASK[shown].placeholder}
+          onChange={(e) => onNote(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault()
+              onSend()
+            } else if (e.key === 'Escape') {
+              e.preventDefault()
+              e.stopPropagation()
+              onCancel()
+            }
+          }}
+        />
+      </label>
+      <p className="quiet small">Ctrl+Enter sends, Esc puts it away.</p>
+    </Reveal>
   )
 }
 
@@ -246,7 +634,17 @@ function statusSentence(detail: BeadDetail): string {
   return parts.join(', ')
 }
 
-function Latest({ comment, detail, onPicture }: { comment: CommentView; detail: BeadDetail; onPicture: (key: string) => void }) {
+function Latest({
+  comment,
+  detail,
+  read,
+  onPicture,
+}: {
+  comment: CommentView
+  detail: BeadDetail
+  read: NoteReadView | null
+  onPicture: (key: string) => void
+}) {
   const [open, setOpen] = useState(false)
   const mine = comment.who === 'mike'
   return (
@@ -254,6 +652,7 @@ function Latest({ comment, detail, onPicture }: { comment: CommentView; detail: 
       <p className="now-who">
         {mine ? 'Your note' : `Latest from ${comment.name}`}, <span title={fullDate(comment.at)}>{ago(comment.at)}</span>
         {mine && detail.summary.unreadNote && <span className="unread"> not read by an agent yet</span>}
+        {read && <ReadTag read={read} />}
       </p>
       <p className="now-headline">{comment.headline}</p>
       {comment.rest && (
@@ -272,7 +671,17 @@ function Latest({ comment, detail, onPicture }: { comment: CommentView; detail: 
   )
 }
 
-function EarlierComment({ comment, detail, onPicture }: { comment: CommentView; detail: BeadDetail; onPicture: (key: string) => void }) {
+function EarlierComment({
+  comment,
+  detail,
+  read,
+  onPicture,
+}: {
+  comment: CommentView
+  detail: BeadDetail
+  read: NoteReadView | null
+  onPicture: (key: string) => void
+}) {
   const [open, setOpen] = useState(false)
   const opens = Boolean(comment.rest)
   return (
@@ -282,6 +691,7 @@ function EarlierComment({ comment, detail, onPicture }: { comment: CommentView; 
           <span className="earlier-who">
             {comment.who === 'mike' ? 'You' : comment.name} <span title={fullDate(comment.at)}>{ago(comment.at)}</span>
             {opens && <span className="earlier-size">{moreWords(comment.rest!)}</span>}
+            {read && <ReadTag read={read} />}
           </span>
           <span className="earlier-headline">{comment.headline}</span>
         </span>
@@ -306,16 +716,6 @@ function Chevron({ open }: { open: boolean }) {
     <span className={`chev ${open ? 'open' : ''}`} aria-hidden="true">
       <ChevronDown size={15} strokeWidth={2.5} />
     </span>
-  )
-}
-
-/** grows open from nothing: the grid row goes from 0fr to 1fr, so no height is measured. closed
- * content stays in the page but out of reach (inert) */
-function Reveal({ open, children }: { open: boolean; children: React.ReactNode }) {
-  return (
-    <div className={`reveal ${open ? 'open' : ''}`} inert={!open || undefined}>
-      <div className="reveal-inner">{children}</div>
-    </div>
   )
 }
 
@@ -377,148 +777,6 @@ function Fold({ title, children }: { title: string; children: React.ReactNode })
       <Reveal open={open}>
         <div className="fold-body">{children}</div>
       </Reveal>
-    </section>
-  )
-}
-
-function WriteNotice({ result }: { result: WriteResult | null }) {
-  if (!result) return null
-  return (
-    <p className={`write-notice ${result.saved ? 'ok' : 'refused'}`} role="status">
-      {result.message}
-    </p>
-  )
-}
-
-function NoteBox({ detail }: { detail: BeadDetail }) {
-  const [text, setText] = useState('')
-  const [result, setResult] = useState<WriteResult | null>(null)
-  const [sending, setSending] = useState(false)
-  const clears = detail.summary.labels.includes('needs-mike')
-  const send = async () => {
-    if (!text.trim()) return
-    setSending(true)
-    setResult(await writes.note(detail.summary, text))
-    setSending(false)
-  }
-  return (
-    <section className="note-box">
-      <h2>Leave a note</h2>
-      <p className="takeaway">The next agent on this bead reads it first{clears ? ', and it clears “needs you”' : ''}.</p>
-      <textarea
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value)
-          setResult(null)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send()
-        }}
-        placeholder={detail.summary.wait === 'decide' ? 'Your call, in a sentence or two' : 'What should happen next'}
-        rows={3}
-      />
-      <div className="note-actions">
-        <button type="button" className="primary" disabled={!text.trim() || sending} onClick={() => void send()}>
-          {sending ? 'Sending…' : 'Send note'}
-        </button>
-        <span className="quiet small">Ctrl+Enter sends</span>
-      </div>
-      <WriteNotice result={result} />
-    </section>
-  )
-}
-
-function AskBlock({ detail }: { detail: BeadDetail }) {
-  const ask = detail.ask!
-  const [result, setResult] = useState<WriteResult | null>(null)
-  return (
-    <section className="ask">
-      <h2>{ask.question}</h2>
-      {ask.why && <p className="takeaway">{ask.why}</p>}
-      <div className="chips">
-        {ask.options.map((option) => (
-          <button
-            key={option.k}
-            type="button"
-            className={`chip ${ask.lean === option.k ? 'lean' : ''}`}
-            onClick={async () =>
-              setResult(await writes.answer(detail.summary, option.k))
-            }
-          >
-            {option.k}
-            {option.sub && <small>{option.sub}</small>}
-            {ask.lean === option.k && <small>the agent leans here</small>}
-          </button>
-        ))}
-      </div>
-      <WriteNotice result={result} />
-    </section>
-  )
-}
-
-function TryBlock({ detail }: { detail: BeadDetail }) {
-  const kit = detail.tryKit!
-  const [result, setResult] = useState<WriteResult | null>(null)
-  const verdict = async (value: string) =>
-    setResult(await writes.verdict(detail.summary, value as Verdict))
-  return (
-    <section className="try">
-      <h2>{kit.title}</h2>
-      {kit.expect && <p className="takeaway">Works when: {kit.expect}</p>}
-      {kit.steps.length > 0 && (
-        <ol className="steps">
-          {kit.steps.map((step) => (
-            <li key={step.id}>
-              {step.title}
-              {step.note && <small>{step.note}</small>}
-            </li>
-          ))}
-        </ol>
-      )}
-      {kit.kit.length > 0 && (
-        <ul className="kit">
-          {kit.kit.map((item, index) => (
-            <li key={index}>
-              <span className="kit-label">{item.label}</span>
-              {item.href ? (
-                <a href={item.href} target="_blank" rel="noreferrer">
-                  {item.value}
-                </a>
-              ) : (
-                <code>{item.value}</code>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="chips">
-        <button type="button" className="chip good" onClick={() => void verdict('works')}>
-          Works
-        </button>
-        <button type="button" className="chip bad" onClick={() => void verdict('broken')}>
-          Still broken
-        </button>
-        <button type="button" className="chip" onClick={() => void verdict('cant')}>
-          Couldn’t check
-        </button>
-      </div>
-      <WriteNotice result={result} />
-    </section>
-  )
-}
-
-function ReaderActions({ detail }: { detail: BeadDetail }) {
-  const [result, setResult] = useState<WriteResult | null>(null)
-  if (detail.summary.status === 'closed') return null
-  return (
-    <section className="actions">
-      <button type="button" className="quiet-button" onClick={async () => setResult(await writes.snooze(detail.summary))}>
-        Snooze four weeks
-      </button>
-      <button type="button" className="quiet-button" onClick={async () => setResult(await writes.close(detail.summary))}>
-        Close it
-      </button>
-      <WriteNotice result={result} />
     </section>
   )
 }
