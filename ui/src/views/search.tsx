@@ -83,6 +83,7 @@ export function SearchView({ query, model, selected, onOpen }: { query: string; 
           model={model}
           selected={selected === hit.id}
           onOpen={onOpen}
+          titleText={mark(model.byId.get(hit.id)!.title, data.terms)}
           body={<Excerpt hit={hit} terms={data.terms} />}
         />
       ))}

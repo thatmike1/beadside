@@ -26,6 +26,7 @@ export function BeadRow({
   onOpen,
   showHome = true,
   body,
+  titleText,
   tape,
   size = 'normal',
   id,
@@ -38,6 +39,8 @@ export function BeadRow({
   showHome?: boolean
   /** replaces the state line, for search excerpts */
   body?: ReactNode
+  /** the title as shown, for search with its matched words marked */
+  titleText?: ReactNode
   tape?: string | null
   size?: 'normal' | 'compact'
   id?: string
@@ -60,7 +63,7 @@ export function BeadRow({
       <span className="row-text">
         <span className="row-title">
           {tape && <span className={`tape ${bead.wait ? `w-${bead.wait}` : ''}`}>{tape}</span>}
-          {bead.title}
+          {titleText ?? bead.title}
         </span>
         {body ?? (state && <span className="row-state">{state}</span>)}
         <span className="row-meta">
