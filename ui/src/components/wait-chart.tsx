@@ -1,7 +1,7 @@
 // beside the statement: everything that waits on you as one tile each, piled by how long it has
 // waited, today on the right: days for this week, weeks before it. the colours are the statement's own (calls, replies, talks),
 // so the headline is the legend. hover a tile for the bead, click it to read
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { BeadSummary } from '../board-types'
 import { NO_HOME, type Model } from '../model'
 import { COLUMN_LABELS, waitColumns, waitTakeaway, type Waiting, type WaitKind } from '../wait-span'
@@ -11,6 +11,9 @@ import { StrandTip, type Tip } from './strands'
  * stays as tall as the statement beside it */
 const ROWS = 4
 const WEEKS = COLUMN_LABELS.findIndex((label) => label.endsWith('d'))
+
+/** the tiles rise in once per page load; coming back to the front page they are simply there */
+let entered = false
 
 const KIND_WORDS: Record<WaitKind, string> = { call: 'wants your call', reply: 'an agent answered your note', talk: 'wants a talk first' }
 
@@ -27,6 +30,10 @@ export function WaitChart({ model, onOpen }: { model: Model; onOpen: (id: string
   const [tip, setTip] = useState<Tip | null>(null)
   const plot = useRef<HTMLDivElement>(null)
   const perRow = usePerRow(plot)
+  const [settled] = useState(entered)
+  useEffect(() => {
+    entered = true
+  }, [])
   const most = perRow * ROWS
   const now = Date.now()
   const waiting = waitingOf(model)
@@ -48,7 +55,7 @@ export function WaitChart({ model, onOpen }: { model: Model; onOpen: (id: string
   }
 
   return (
-    <figure className="wait-chart">
+    <figure className={`wait-chart ${settled ? 'settled' : ''}`}>
       <figcaption>
         <b>How long it has waited</b>
         <span className="wait-takeaway">{waitTakeaway(waiting, now)}</span>

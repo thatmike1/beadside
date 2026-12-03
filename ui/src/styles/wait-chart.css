@@ -114,7 +114,10 @@
     transform: translateY(6px) scaleY(0.6);
   }
 }
-:root[data-motion='calm'] .wait-tile {
+.wait-chart.settled .wait-tile {
+  animation: none;
+}
+:root[data-motion='calm'] .wait-chart:not(.settled) .wait-tile {
   animation-name: fade-in;
   transition: filter 140ms ease;
 }
