@@ -1,0 +1,28 @@
+/* the motion setting. calm keeps fades and drops travel; off stops everything css animates.
+   motion that runs from script reads the same setting (settings.ts, effectiveMotion). the
+   system's reduced-motion request already lands here as calm */
+
+:root[data-motion='off'] *,
+:root[data-motion='off'] *::before,
+:root[data-motion='off'] *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+/* pressables: no travel, the shadow just goes while pressed, as under reduced motion */
+:root:is([data-motion='calm'], [data-motion='off']) :is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button),
+:root:is([data-motion='calm'], [data-motion='off']) :is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button)::before {
+  transition: none;
+}
+:root:is([data-motion='calm'], [data-motion='off']) :is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button):active:not(:disabled) {
+  transform: none;
+}
+:root:is([data-motion='calm'], [data-motion='off']) :is(.press, .chip, .primary, .quiet-button, .reader-tools .close, .segmented button):active:not(:disabled)::before {
+  opacity: 0;
+}
+:root:is([data-motion='calm'], [data-motion='off']) .reader {
+  animation: none;
+}

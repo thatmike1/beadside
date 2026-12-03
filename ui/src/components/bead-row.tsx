@@ -28,6 +28,8 @@ export function BeadRow({
   body,
   tape,
   size = 'normal',
+  id,
+  active = false,
 }: {
   bead: BeadSummary
   model: Model
@@ -38,6 +40,9 @@ export function BeadRow({
   body?: ReactNode
   tape?: string | null
   size?: 'normal' | 'compact'
+  id?: string
+  /** highlighted from the keyboard, as in search results */
+  active?: boolean
 }) {
   const home = showHome ? model.homeOf(bead.id) : null
   const mark = model.markOf(bead.id)
@@ -47,13 +52,14 @@ export function BeadRow({
   return (
     <button
       type="button"
-      className={`row ${size} ${selected ? 'selected' : ''} ${bead.status === 'closed' ? 'is-closed' : ''}`}
+      id={id}
+      className={`row ${size} ${selected ? 'selected' : ''} ${active ? 'active' : ''} ${bead.status === 'closed' ? 'is-closed' : ''}`}
       onClick={() => onOpen(bead.id)}
       aria-current={selected || undefined}
     >
       <span className="row-text">
         <span className="row-title">
-          {tape && <span className={`tape ${bead.wait ? `w-${bead.wait}` : ""}`}>{tape}</span>}
+          {tape && <span className={`tape ${bead.wait ? `w-${bead.wait}` : ''}`}>{tape}</span>}
           {bead.title}
         </span>
         {body ?? (state && <span className="row-state">{state}</span>)}

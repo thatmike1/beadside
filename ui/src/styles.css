@@ -211,7 +211,7 @@ mark {
   color: var(--ink-3);
   white-space: nowrap;
 }
-.proto-flag {
+.read-only-flag {
   color: var(--quick);
 }
 .view {

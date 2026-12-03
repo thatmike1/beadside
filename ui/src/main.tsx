@@ -12,6 +12,13 @@ import './styles.css'
 import './styles/toast.css'
 import './styles/writes.css'
 import './styles/loose-ends.css'
+import './styles/grain.css'
+import './styles/front.css'
+import './styles/search.css'
+import './styles/settings.css'
+import './styles/motion.css'
+// applies the stored settings to the root before the first paint
+import './settings'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('no #root in index.html')
