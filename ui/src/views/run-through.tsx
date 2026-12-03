@@ -93,6 +93,8 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
       return
     }
     if (readOnly || inFlight[bead.id] || (left.has(bead.id) && !failures[bead.id])) return
+    // works and still broken settle a check once: back on it before the board drops it, the keys stay quiet
+    if ((given[bead.id] === 'works' || given[bead.id] === 'broken') && !failures[bead.id]) return
     const step = pressVerdict(asking, note, verdict)
     if (step.kind === 'ask') {
       setAsking(step.verdict)

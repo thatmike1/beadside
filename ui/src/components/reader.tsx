@@ -12,6 +12,7 @@ import { ago, fullDate, plural } from '../format'
 import { WAIT_COPY, type Model } from '../model'
 import { HomeIcon } from '../home-mark'
 import { seenHold } from '../seen-hold'
+import { askLive, boxAfterSend, checkState, seenOnOpen } from '../reader-state'
 import { READ_ONLY_WHY, writeTitle } from '../read-only'
 import { NOTE_ASK, pressVerdict, type NoteVerdict } from '../verdict-step'
 import { useLightbox } from './lightbox'
@@ -47,19 +48,21 @@ export function Reader({
   }, [id])
   const summary = model.byId.get(id)
 
-  // opening an unread agent reply marks it seen everywhere; its row holds its place in the
-  // Replies lane while it is open, then sits there read until a reload or a view switch
+  // opening an unread agent reply marks it seen everywhere, whatever else the bead waits for. a
+  // bead in the Replies lane holds its place there while it is open, then sits there read until
+  // a reload or a view switch; one that waits for something stronger stays in its own lane
   const readOnly = model.board.readOnly
   useEffect(() => {
     const bead = model.byId.get(id)
     if (!bead?.reply || readOnly) return
     const key = `${id}@${bead.reply.at}`
-    if (bead.wait !== 'reply' && !marked.has(key)) return
-    seenHold.open(id)
-    if (!marked.has(key)) {
+    const { mark, hold } = seenOnOpen(bead, marked.has(key), seenHold.get().read.includes(id))
+    if (mark) {
       marked.add(key)
       void writes.markSeen(bead)
     }
+    if (!hold) return
+    seenHold.open(id)
     return () => seenHold.release(id)
     // only on opening: the mark itself changes the bead
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -202,6 +205,8 @@ function ReaderBody({
   // the note box and the ask share whether the waiting labels come off; on, as on master
   const [clear, setClear] = useState(true)
   const readOnly = model.board.readOnly
+  // the bead as the screen shows it now: a write's patch lands here before the detail is read again
+  const shown = model.byId.get(summary.id) ?? summary
 
   return (
     <div className="reader-grid">
@@ -235,8 +240,8 @@ function ReaderBody({
           <PictureBlock detail={detail} onPicture={showPicture} />
         </div>
 
-        {detail.ask && <AskBlock detail={detail} clear={clear} readOnly={readOnly} />}
-        {detail.tryKit && <TryBlock detail={detail} readOnly={readOnly} />}
+        {detail.ask && <AskBlock detail={detail} shown={shown} clear={clear} readOnly={readOnly} />}
+        {detail.tryKit && <TryBlock detail={detail} shown={shown} readOnly={readOnly} />}
 
         <NoteBox detail={detail} clear={clear} onClear={setClear} readOnly={readOnly} />
 
@@ -353,7 +358,8 @@ function WriteNotice({ result }: { result: WriteResult | null }) {
 function NoteBox({ detail, clear, onClear, readOnly }: { detail: BeadDetail; clear: boolean; onClear: (v: boolean) => void; readOnly: boolean }) {
   const [text, setText] = useState('')
   const [result, setResult] = useState<WriteResult | null>(null)
-  const [sending, setSending] = useState(false)
+  // the note on its way; the box is free for the next one meanwhile, as on master
+  const [pending, setPending] = useState<string | null>(null)
   // what you just sent, shown back as a receipt until you start another
   const [sent, setSent] = useState<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -361,19 +367,22 @@ function NoteBox({ detail, clear, onClear, readOnly }: { detail: BeadDetail; cle
   const flag = session.data?.config.note.addLabel ?? null
   const clearable = detail.clearable
   const willClear = clearable.length > 0 && clear
+  const sending = pending !== null
   const send = async () => {
-    if (!text.trim() || sending || readOnly) return
-    setSending(true)
-    const answer = await writes.note(detail.summary, text.trim(), clearable.length ? { clear, labels: clearable } : {})
+    const note = text.trim()
+    if (!note || sending || readOnly) return
+    setPending(note)
+    setSent(null)
+    setText('')
+    const answer = await writes.note(detail.summary, note, clearable.length ? { clear, labels: clearable } : {})
     setResult(answer)
-    setSending(false)
-    // the text stays when it did not save
-    if (answer.saved) {
-      setSent(text.trim())
-      setText('')
-    }
+    setPending(null)
+    if (answer.saved) setSent(note)
+    // not saved: the note comes back, ahead of anything typed since
+    else setText((now) => boxAfterSend(false, note, now))
   }
-  if (sent !== null) {
+  // the receipt stands in for the box until he writes again; words typed while it sent keep the box
+  if (sent !== null && !text) {
     return (
       <section className="note-box">
         <h2>Leave a note</h2>
@@ -405,7 +414,11 @@ function NoteBox({ detail, clear, onClear, readOnly }: { detail: BeadDetail; cle
       <p className="takeaway">
         {readOnly
           ? READ_ONLY_WHY
-          : `The next agent on this bead reads it first${flag ? `: it goes on as your note and flags the bead ${flag}` : ''}${willClear ? `, and ${clearable.join(', ')} comes off` : ''}.`}
+          : pending !== null
+            ? `Sending “${clip(pending)}”. You can write the next one meanwhile.`
+            : sent !== null
+              ? `“${clip(sent)}” is on the bead. This one goes after it.`
+              : `The next agent on this bead reads it first${flag ? `: it goes on as your note and flags the bead ${flag}` : ''}${willClear ? `, and ${clearable.join(', ')} comes off` : ''}.`}
       </p>
       <textarea
         ref={box}
@@ -441,7 +454,13 @@ function NoteBox({ detail, clear, onClear, readOnly }: { detail: BeadDetail; cle
   )
 }
 
-function AskBlock({ detail, clear, readOnly }: { detail: BeadDetail; clear: boolean; readOnly: boolean }) {
+/** a note's first words, for a line that names it */
+function clip(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > 60 ? `${line.slice(0, 57).trimEnd()}…` : line
+}
+
+function AskBlock({ detail, shown, clear, readOnly }: { detail: BeadDetail; shown: BeadSummary; clear: boolean; readOnly: boolean }) {
   const ask = detail.ask!
   const humanId = useSession().data?.human.id ?? null
   const [text, setText] = useState('')
@@ -474,8 +493,9 @@ function AskBlock({ detail, clear, readOnly }: { detail: BeadDetail; clear: bool
       </section>
     )
   }
-  // settled: answered before, or the bead closed. what was decided, read-only
-  if (!ask.live) {
+  // settled: answered before, or the bead closed, here (a close from Manage shows at once) or by
+  // the detail read. what was decided, read-only
+  if (!askLive(ask.live, shown)) {
     return (
       <section className="ask answered">
         <h2>{ask.question}</h2>
@@ -484,7 +504,7 @@ function AskBlock({ detail, clear, readOnly }: { detail: BeadDetail; clear: bool
             <p className="ask-answer">{ask.answered.by === humanId ? 'You answered' : 'Answered'}: {ask.answered.text}</p>
             <p className="takeaway" title={fullDate(ask.answered.at)}>
               {ask.answered.at ? `${ago(ask.answered.at)}. ` : ''}
-              {ask.closed ? 'The bead is closed.' : 'The next session acts on it and takes the question off.'}
+              {ask.closed || shown.status === 'closed' ? 'The bead is closed.' : 'The next session acts on it and takes the question off.'}
             </p>
           </>
         ) : (
@@ -506,7 +526,7 @@ function AskBlock({ detail, clear, readOnly }: { detail: BeadDetail; clear: bool
               type="button"
               className={`chip ${ask.lean === option.k ? 'lean' : ''} ${text.trim() === option.k ? 'picked' : ''}`}
               aria-pressed={text.trim() === option.k}
-              disabled={readOnly}
+              disabled={readOnly || sending}
               title={writeTitle(readOnly)}
               onClick={() => pick(option.k)}
             >
@@ -522,6 +542,7 @@ function AskBlock({ detail, clear, readOnly }: { detail: BeadDetail; clear: bool
         className="ask-box"
         value={text}
         disabled={readOnly}
+        readOnly={sending}
         rows={2}
         aria-label="your answer"
         placeholder={ask.options.length ? 'Pick an option above, or answer in your own words' : 'Your answer'}
@@ -551,8 +572,11 @@ function AskBlock({ detail, clear, readOnly }: { detail: BeadDetail; clear: bool
   )
 }
 
-function TryBlock({ detail, readOnly }: { detail: BeadDetail; readOnly: boolean }) {
+function TryBlock({ detail, shown, readOnly }: { detail: BeadDetail; shown: BeadSummary; readOnly: boolean }) {
   const kit = detail.tryKit!
+  // a works or still broken verdict that saved settles the check here at once; the detail read
+  // after it says the same a few seconds later
+  const [settled, setSettled] = useState<'works' | 'broken' | null>(null)
   const [asking, setAsking] = useState<NoteVerdict | null>(null)
   const [note, setNote] = useState('')
   const [sending, setSending] = useState<'works' | NoteVerdict | null>(null)
@@ -560,7 +584,7 @@ function TryBlock({ detail, readOnly }: { detail: BeadDetail; readOnly: boolean 
   const box = useRef<HTMLTextAreaElement>(null)
   const short = detail.summary.short
   const press = async (pressed: 'works' | NoteVerdict) => {
-    if (sending !== null || readOnly) return
+    if (sending !== null || readOnly || settled) return
     const step = pressVerdict(asking, note, pressed)
     if (step.kind === 'ask') {
       setAsking(step.verdict)
@@ -578,19 +602,23 @@ function TryBlock({ detail, readOnly }: { detail: BeadDetail; readOnly: boolean 
     if (outcome.saved) {
       setNote('')
       setAsking(null)
+      if (step.verdict !== 'cant') setSettled(step.verdict)
     }
   }
   const shipped = shippedText(kit)
   const head = [kit.app, shipped].filter(Boolean).join(', ')
-  // settled: closed, or handed back to agents. what came of it, read-only
-  if (!kit.live) {
+  // settled: closed, or handed back to agents, by a verdict here, a close from Manage or the detail
+  // read. what came of it, read-only
+  const state = checkState(kit.live, shown, settled)
+  const closed = state === 'closed'
+  if (state !== 'live') {
     return (
       <section className="try settled">
         {head && <p className="try-head">{head}</p>}
         <h2>{kit.title}</h2>
         <TryFacts kit={kit} />
         <p className="takeaway">
-          {detail.summary.status === 'closed' ? 'The bead is closed; nothing to try here now.' : 'Not ready to try now: it is back with the agents.'}
+          {closed ? 'The bead is closed; nothing to try here now.' : 'Not ready to try now: it is back with the agents.'}
         </p>
       </section>
     )
