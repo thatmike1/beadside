@@ -162,7 +162,8 @@ describe('/api/board', () => {
       'demo-ask': 'ask',
       'demo-reply': 'reply',
       'demo-try': 'try',
-      'demo-talk': 'talk',
+      // snoozed into 2027: it waits on nobody until then
+      'demo-talk': null,
       'demo-thought': null,
     })
     expect(find(payload, 'demo-ask').question).toBe('Blue or green shed?')

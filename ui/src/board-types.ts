@@ -88,6 +88,13 @@ export interface BeadSummary {
   thought: boolean
   /** open and carrying the try-it label, snoozed or not; `wait` says whether it waits now */
   readyToTry: boolean
+  /**
+   * snoozed: bd's deferred status, or a defer date still ahead. a snoozed bead waits on nobody and
+   * is not ready to try until it wakes, as on master
+   */
+  snoozed: boolean
+  /** for a bead ready to try, when its check shipped (ISO), read from the kit; null when it says nothing a date can be read from */
+  shipped: string | null
   /** who wrote the bead down, from created_by and, when that is a shared name, the text */
   filedBy: FiledBy
   /** your note an agent has not read yet (it carries note.addLabel) */
@@ -144,26 +151,57 @@ export interface KitStep {
   note: string | null
 }
 
+/**
+ * one thing a check hands you. link: `href` opens. copy and path: `value` is what the copy button
+ * copies (a path's `href` is a web address beside it, when the kit gives one). spec: a fact.
+ * qr: `value` is the text the code carries. image: `value` is the kit's src, `href` what the page
+ * can load (a web address, or the server's /api/tries/:id/image/:n), null when it cannot
+ */
 export interface KitItem {
-  type: string
+  type: 'link' | 'copy' | 'path' | 'spec' | 'qr' | 'image'
   label: string
   value: string
   href: string | null
 }
 
+/** the last verdict a check got, as the verdict route stores it */
+export interface TryLastView {
+  result: 'works' | 'broken' | 'cant'
+  at: string
+  note: string | null
+}
+
 export interface TryView {
+  /** open and carrying the try-it label: the verdicts are offered. otherwise read-only, with `last` */
+  live: boolean
   title: string
   app: string | null
+  /** why the check matters */
+  why: string | null
+  /** what the agent already checked itself */
+  verified: string | null
   expect: string | null
+  /** when it shipped, ISO; null when the kit gives nothing a date can be read from */
+  shipped: string | null
+  /** what follows the date in the kit's shipped value, usually a commit */
+  commit: string | null
   steps: KitStep[]
   kit: KitItem[]
+  /** the verdict given last time, so a couldn't-check shows when you come back */
+  last: TryLastView | null
 }
 
 export interface AskView {
+  /** open and unanswered on an open bead: an answer is offered. otherwise read-only */
+  live: boolean
+  /** the bead is closed */
+  closed: boolean
   question: string
   options: { k: string; sub: string | null }[]
   lean: string | null
   why: string | null
+  /** what was decided, once answered */
+  answered: { text: string; at: string; by: string } | null
 }
 
 /** when an agent session read the human's latest note: the note flag came off, or an agent replied */

@@ -44,7 +44,11 @@ export interface Model {
   replies: BeadSummary[]
   readReplies: Set<string>
   feed: BeadSummary[]
-  /** ready to try, newest shipped first: the run-through's order */
+  /**
+   * ready to try, newest shipped first: the run-through's order. every open, awake bead with the
+   * try-it label, whatever else waits on it (`wall.try` holds only those with nothing stronger),
+   * the same set /api/tries lists
+   */
   tries: BeadSummary[]
   thoughts: BeadSummary[]
   pinned: BeadSummary[]
@@ -164,11 +168,17 @@ export function buildModel(board: BoardPayload, hold: HoldState = { read: [], ho
     replies: replies.rows,
     readReplies: replies.read,
     feed,
-    tries: wall.try,
+    tries: readyToTry(board.beads),
     thoughts,
     pinned: board.beads.filter((b) => b.status === 'pinned'),
     openCount: board.beads.filter((b) => isOpen(b) && !b.thought).length,
   }
+}
+
+/** every open bead ready to try and not snoozed, newest shipped first */
+export function readyToTry(beads: BeadSummary[]): BeadSummary[] {
+  const at = (b: BeadSummary) => b.shipped ?? b.updated
+  return beads.filter((b) => b.readyToTry && !b.snoozed && isOpen(b)).sort((a, b) => at(b).localeCompare(at(a)) || a.id.localeCompare(b.id))
 }
 
 /** how each wall lane reads */

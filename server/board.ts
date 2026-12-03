@@ -138,6 +138,28 @@ export interface BoardModel {
 }
 
 
+/**
+ * when a check shipped, as an ISO time, from what kits really store: a date (`2026-11-27`), a date
+ * and a time, or either followed by a commit (`2026-11-27 f6cf4dfad`). null when it starts with
+ * nothing a date can be read from
+ */
+export function shippedAt(value: string | null): string | null {
+  if (!value) return null
+  const match = /^\s*(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})?)?(?=\s|$)/.exec(value)
+  if (!match) return null
+  const [, date, time, zone] = match
+  const iso = time ? `${date}T${time}${zone ?? ''}` : `${date}T00:00:00`
+  const t = Date.parse(iso)
+  return Number.isFinite(t) ? new Date(t).toISOString() : null
+}
+
+/** what follows the date in a kit's shipped value, usually the commit it shipped in */
+export function shippedNote(value: string | null): string | null {
+  if (!value || !shippedAt(value)) return null
+  const rest = value.trim().replace(/^\S+(?:[T ]\d{2}:\d{2}\S*)?\s*/, '').trim()
+  return rest || null
+}
+
 const timeOf = (iso: string | null | undefined): number => {
   const t = iso ? Date.parse(iso) : Number.NaN
   return Number.isNaN(t) ? Number.NaN : t
@@ -199,6 +221,10 @@ export function buildBoard(
     const open = issue.status !== 'closed'
 
     const readyToTry = open && tryLabel !== null && labels.includes(tryLabel)
+    // a snoozed bead waits on nobody until its date passes, whatever else it carries (master's inbox rule)
+    const snoozed = open && isDeferred(issue, now)
+    const kit = readyToTry ? parseTry(issue['metadata'], tryKey) : null
+    const shipped = shippedAt(kit?.shipped ?? null)
     // the same reading as the inbox's replies: the newest agent comment after the human's note
     const reply = open ? agentReply(comments, human) : null
     const seenAt = timeOf(seen[issue.id])
@@ -208,7 +234,7 @@ export function buildBoard(
     let wait: WaitKind | null = null
     let waitAt: string | null = null
     let question: string | null = null
-    if (open) {
+    if (open && !snoozed) {
       const ask = askKey ? parseAsk(issue['metadata'], askKey) : null
       if (labels.some((label) => decideLabels.has(label))) {
         wait = 'decide'
@@ -222,9 +248,9 @@ export function buildBoard(
       } else if (quickLabel !== null && labels.includes(quickLabel)) {
         wait = 'quick'
         waitAt = issue.updated_at
-      } else if (readyToTry && !isDeferred(issue, now)) {
+      } else if (readyToTry) {
         wait = 'try'
-        waitAt = str(parseTry(issue['metadata'], tryKey)?.shipped) || issue.updated_at
+        waitAt = shipped ?? issue.updated_at
       } else if (labels.some((label) => waitingLabels.has(label) && !decideLabels.has(label))) {
         wait = 'talk'
         waitAt = issue.updated_at
@@ -265,6 +291,8 @@ export function buildBoard(
       question,
       thought: thoughtLabel !== null && labels.includes(thoughtLabel),
       readyToTry,
+      snoozed,
+      shipped,
       filedBy: filedByOf(issue, human, config.capture.via),
       unreadNote: noteLabel !== null && labels.includes(noteLabel),
       pictures: direct.slice(0, SUMMARY_PICTURES),
@@ -290,9 +318,19 @@ const LINK_NAMES: Record<string, [string, string]> = {
   supersedes: ['supersedes', 'superseded by'],
 }
 
-function tryView(issue: Issue, key: string): TryView | null {
+const isWeb = (href: string) => /^https?:\/\//i.test(href)
+
+/**
+ * the check as the reader and the run-through show it. `live` only on an open bead that carries
+ * the try-it label: only then are the verdicts offered. a check that came back (closed, or handed
+ * back to agents) shows read-only, with its last verdict; one with neither is not shown
+ */
+export function tryView(issue: Issue, label: string, key: string): TryView | null {
   const kit = parseTry(issue['metadata'], key)
   if (!kit) return null
+  const live = issue.status !== 'closed' && issue.labels.includes(label)
+  if (!live && !kit.last) return null
+  let image = 0
   const items: KitItem[] = kit.kit.map((item) => {
     switch (item.type) {
       case 'link':
@@ -300,22 +338,51 @@ function tryView(issue: Issue, key: string): TryView | null {
       case 'copy':
         return { type: 'copy', label: item.label, value: item.text, href: null }
       case 'path':
-        return { type: 'path', label: item.label, value: item.path, href: null }
+        return { type: 'path', label: item.label, value: item.path, href: item.href && isWeb(item.href) ? item.href : null }
       case 'spec':
         return { type: 'spec', label: item.label, value: item.value, href: null }
       case 'qr':
-        return { type: 'copy', label: item.label, value: item.text, href: null }
-      case 'image':
-        return { type: 'image', label: item.alt, value: item.src, href: null }
+        return { type: 'qr', label: item.label, value: item.text, href: null }
+      case 'image': {
+        // the server numbers images among image items only; a local file is served only while live
+        const n = image++
+        const href = isWeb(item.src) ? item.src : live ? `/api/tries/${encodeURIComponent(issue.id)}/image/${n}` : null
+        return { type: 'image', label: item.alt, value: item.src, href }
+      }
     }
   })
-  return { title: kit.title, app: kit.app, expect: kit.expect, steps: kit.steps, kit: items }
+  return {
+    live,
+    title: kit.title,
+    app: kit.app,
+    why: kit.why,
+    verified: kit.verified,
+    expect: kit.expect,
+    shipped: shippedAt(kit.shipped),
+    commit: shippedNote(kit.shipped),
+    steps: kit.steps,
+    kit: items,
+    last: kit.last,
+  }
 }
 
-function askView(issue: Issue, key: string): AskView | null {
+/**
+ * the stored question. `live` while the bead is open and nobody answered it: only then is an
+ * answer offered. an answered one shows what was decided; one on a closed bead says so
+ */
+export function askView(issue: Issue, key: string): AskView | null {
   const ask = parseAsk(issue['metadata'], key)
-  if (!ask || ask.answered) return null
-  return { question: ask.question, options: ask.options, lean: ask.lean, why: ask.why }
+  if (!ask) return null
+  const closed = issue.status === 'closed'
+  return {
+    live: !closed && !ask.answered,
+    closed,
+    question: ask.question,
+    options: ask.options,
+    lean: ask.lean,
+    why: ask.why,
+    answered: ask.answered ? { text: ask.answered.text, at: ask.answered.at, by: ask.answered.by } : null,
+  }
 }
 
 /** what a detail adds beyond the export: the joins and the read marker, filled by the app */
@@ -366,7 +433,7 @@ export function detailOf(
     pictures: built.pictures,
     missing: built.missing,
     refs: built.refs,
-    tryKit: config.tryIt ? tryView(issue, config.tryIt.key) : null,
+    tryKit: config.tryIt ? tryView(issue, config.tryIt.label, config.tryIt.key) : null,
     ask: config.asks ? askView(issue, config.asks.key) : null,
     clearable: config.note.offerToClear.filter((label) => issue.labels.includes(label)),
   }
