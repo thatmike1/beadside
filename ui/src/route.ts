@@ -49,7 +49,8 @@ export function resolveLegacy(wanted: string, ids: readonly string[], repo: stri
   const prefix = `${repo}-`
   const short = ids.find((id) => id.startsWith(prefix) && id.slice(prefix.length) === wanted)
   if (short) return short
-  if (wanted.startsWith(prefix)) return wanted
+  // a short id carries no dash, so one with a dash is a full id, this repo's or another's
+  if (wanted.includes('-')) return wanted
   return repo ? `${prefix}${wanted}` : wanted
 }
 

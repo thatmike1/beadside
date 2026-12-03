@@ -42,6 +42,9 @@ describe('links in the old board form', () => {
     expect(resolveLegacy('other-9zz', ids, 'demo')).toBe('other-9zz')
     // a closed bead the board no longer lists still opens in the reader
     expect(resolveLegacy('old1', ids, 'demo')).toBe('demo-old1')
+    // an id from another repo, not listed here, keeps its own prefix
+    expect(resolveLegacy('other-zz1', ids, 'demo')).toBe('other-zz1')
+    expect(resolveLegacy('old1', [], 'my-repo')).toBe('my-repo-old1')
   })
 
   it('writes the bead back in this board form, without the old name', () => {
