@@ -227,6 +227,11 @@ export function createBoard(config: AppConfig): Board {
     kvGeneration += 1
     kvCache = null
   }
+  /** a kv write this server made: the cache goes, and `lastKv` takes the key at once, so the next write's answer reads it */
+  const wroteKv = (key: string, value: string) => {
+    invalidateKv()
+    lastKv = { ...lastKv, [key]: value }
+  }
   const invalidate = () => {
     generation += 1
     cache = null
@@ -779,9 +784,13 @@ export function createBoard(config: AppConfig): Board {
     const at = assertTimestamp((await readBody(c))['at'])
     const stored = await serialise(async () => {
       const current = (await client.kvList(key))[key]
-      if (current && Date.parse(current) >= Date.parse(at)) return current
+      if (current && Date.parse(current) >= Date.parse(at)) {
+        // another tab stored it first: the answers after this one know it all the same
+        if (lastKv[key] !== current) lastKv = { ...lastKv, [key]: current }
+        return current
+      }
       await client.kvSet(key, at)
-      invalidateKv()
+      wroteKv(key, at)
       return at
     }, false)
     return c.json({ id, at: stored })
@@ -796,8 +805,9 @@ export function createBoard(config: AppConfig): Board {
     const stored = await serialise(async () => {
       const current = readInboxState(await client.kvList(KV_PREFIX), day, device)
       if (current.picks) return current
-      await client.kvSet(picksKey(device), picksValue({ day, ids }, new Date()))
-      invalidateKv()
+      const value = picksValue({ day, ids }, new Date())
+      await client.kvSet(picksKey(device), value)
+      wroteKv(picksKey(device), value)
       return readInboxState(await client.kvList(KV_PREFIX), day, device)
     }, false)
     return c.json(stored)

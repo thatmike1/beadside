@@ -193,6 +193,18 @@ describe('/api/board', () => {
     expect(after.wait).toBeNull()
   })
 
+  it('answers the write straight after /seen with the reply seen, before any board read', async () => {
+    const { app } = boardApp()
+    const before = find(await board(app), 'demo-reply')
+    expect((await app.request(post('/api/issues/demo-reply/seen', { at: before.reply!.at }))).status).toBe(200)
+    // no board read in between: the label write's own answer must already know the marker
+    const write = await app.request(post('/api/issues/demo-reply/labels', { add: ['house'] }))
+    expect(write.status).toBe(200)
+    const { waits } = (await write.json()) as { waits: { replySeen: boolean; wait: string | null } }
+    expect(waits.replySeen).toBe(true)
+    expect(waits.wait).toBeNull()
+  })
+
   it('counts a marker another device stored, and ignores one older than the reply', async () => {
     const { app, kv } = boardApp()
     kv['beadside.seen.phone.demo-reply'] = '2026-11-28T09:30:00Z'
