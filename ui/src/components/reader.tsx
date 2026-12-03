@@ -4,7 +4,7 @@
 // (status, priority, labels, due, keep) sits apart in the side column under Manage, so the
 // reading order stays as it is
 import { ChevronDown } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { pictureUrl, useDetail, useSession } from '../api'
 import { writes, type WriteResult } from '../writes'
 import type { BeadDetail, BeadSummary, CommentView, LinkView, NoteReadView } from '../board-types'
@@ -25,6 +25,31 @@ import { useLayer } from '../layers'
 
 /** reply marks already sent this page, so a double mount never posts twice */
 const marked = new Set<string>()
+
+/**
+ * words typed and not sent yet, by box and bead, for the page's life: the reader's parts unmount
+ * when another bead opens, and coming back finds the words where they were, as master keeps them
+ */
+const drafts = new Map<string, string>()
+const draftListeners = new Set<() => void>()
+const subscribeDrafts = (listener: () => void) => {
+  draftListeners.add(listener)
+  return () => {
+    draftListeners.delete(listener)
+  }
+}
+
+/** a draft that outlives its box; a write that answers after the bead was left still lands in it */
+export function useDraft(key: string): [string, (next: string | ((now: string) => string)) => void] {
+  const text = useSyncExternalStore(subscribeDrafts, () => drafts.get(key) ?? '')
+  const set = (next: string | ((now: string) => string)) => {
+    const value = typeof next === 'function' ? next(drafts.get(key) ?? '') : next
+    if (value) drafts.set(key, value)
+    else drafts.delete(key)
+    for (const listener of draftListeners) listener()
+  }
+  return [text, set]
+}
 
 export function Reader({
   id,
@@ -59,7 +84,10 @@ export function Reader({
     const { mark, hold } = seenOnOpen(bead, marked.has(key), seenHold.get().read.includes(id))
     if (mark) {
       marked.add(key)
-      void writes.markSeen(bead)
+      // a mark that did not save is tried again the next time the bead opens
+      void writes.markSeen(bead).then((result) => {
+        if (!result.saved) marked.delete(key)
+      })
     }
     if (!hold) return
     seenHold.open(id)
@@ -71,7 +99,7 @@ export function Reader({
   return (
     <aside className="reader" aria-label="bead">
       <div className="reader-scroll" ref={scroller}>
-        <ReaderTop key={id} id={id} model={model} onClose={onClose} onHome={onHome} />
+        <ReaderTop key={`top:${id}`} id={id} model={model} onClose={onClose} onHome={onHome} />
         {summary && (
           <h1 className="reader-title">
             {summary.title}
@@ -80,7 +108,7 @@ export function Reader({
         )}
         {isLoading && !data && <ReaderPreview summary={summary} />}
         {error && <p className="error">Could not read this bead: {error.message}</p>}
-        {data && <ReaderBody key={id} detail={data} model={model} onOpen={onOpen} onHome={onHome} />}
+        {data && <ReaderBody key={`body:${id}`} detail={data} model={model} onOpen={onOpen} onHome={onHome} />}
       </div>
     </aside>
   )
@@ -243,7 +271,7 @@ function ReaderBody({
         {detail.ask && <AskBlock detail={detail} shown={shown} clear={clear} readOnly={readOnly} />}
         {detail.tryKit && <TryBlock detail={detail} shown={shown} readOnly={readOnly} />}
 
-        <NoteBox detail={detail} clear={clear} onClear={setClear} readOnly={readOnly} />
+        <NoteBox detail={detail} shown={shown} clear={clear} onClear={setClear} readOnly={readOnly} />
 
         {(detail.notes || detail.design || detail.acceptance) && (
           <Fold title="Notes, design and acceptance">
@@ -355,8 +383,20 @@ function WriteNotice({ result }: { result: WriteResult | null }) {
   )
 }
 
-function NoteBox({ detail, clear, onClear, readOnly }: { detail: BeadDetail; clear: boolean; onClear: (v: boolean) => void; readOnly: boolean }) {
-  const [text, setText] = useState('')
+function NoteBox({
+  detail,
+  shown,
+  clear,
+  onClear,
+  readOnly,
+}: {
+  detail: BeadDetail
+  shown: BeadSummary
+  clear: boolean
+  onClear: (v: boolean) => void
+  readOnly: boolean
+}) {
+  const [text, setText] = useDraft(`note:${detail.summary.id}`)
   const [result, setResult] = useState<WriteResult | null>(null)
   // the note on its way; the box is free for the next one meanwhile, as on master
   const [pending, setPending] = useState<string | null>(null)
@@ -365,7 +405,8 @@ function NoteBox({ detail, clear, onClear, readOnly }: { detail: BeadDetail; cle
   const box = useRef<HTMLTextAreaElement>(null)
   const session = useSession()
   const flag = session.data?.config.note.addLabel ?? null
-  const clearable = detail.clearable
+  // a label a note or an answer took off here is off: nothing left to offer to clear
+  const clearable = detail.clearable.filter((l) => shown.labels.includes(l))
   const willClear = clearable.length > 0 && clear
   const sending = pending !== null
   const send = async () => {
@@ -463,12 +504,12 @@ function clip(text: string): string {
 function AskBlock({ detail, shown, clear, readOnly }: { detail: BeadDetail; shown: BeadSummary; clear: boolean; readOnly: boolean }) {
   const ask = detail.ask!
   const humanId = useSession().data?.human.id ?? null
-  const [text, setText] = useState('')
+  const [text, setText] = useDraft(`ask:${detail.summary.id}`)
   const [sending, setSending] = useState(false)
   const [result, setResult] = useState<WriteResult | null>(null)
   const [answered, setAnswered] = useState<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
-  const clearable = detail.clearable
+  const clearable = detail.clearable.filter((l) => shown.labels.includes(l))
   const send = async () => {
     const answer = text.trim()
     if (!answer || sending || readOnly) return
@@ -476,7 +517,10 @@ function AskBlock({ detail, shown, clear, readOnly }: { detail: BeadDetail; show
     const outcome = await writes.answer(detail.summary, answer, clearable.length ? { clear, labels: clearable } : {})
     setSending(false)
     setResult(outcome)
-    if (outcome.saved) setAnswered(answer)
+    if (outcome.saved) {
+      setAnswered(answer)
+      setText('')
+    }
   }
   // an option puts its words in the box, ready to send or to add to
   const pick = (k: string) => {
@@ -577,8 +621,10 @@ function TryBlock({ detail, shown, readOnly }: { detail: BeadDetail; shown: Bead
   // a works or still broken verdict that saved settles the check here at once; the detail read
   // after it says the same a few seconds later
   const [settled, setSettled] = useState<'works' | 'broken' | null>(null)
-  const [asking, setAsking] = useState<NoteVerdict | null>(null)
-  const [note, setNote] = useState('')
+  const [askingDraft, setAskingDraft] = useDraft(`verdict-asking:${detail.summary.id}`)
+  const asking = (askingDraft || null) as NoteVerdict | null
+  const setAsking = (verdict: NoteVerdict | null) => setAskingDraft(verdict ?? '')
+  const [note, setNote] = useDraft(`verdict-note:${detail.summary.id}`)
   const [sending, setSending] = useState<'works' | NoteVerdict | null>(null)
   const [result, setResult] = useState<WriteResult | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
