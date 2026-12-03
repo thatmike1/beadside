@@ -18,6 +18,7 @@ import { useLightbox } from './lightbox'
 import { MarkdownText } from './markdown'
 import { Reveal } from './reveal'
 import { Manage } from './reader-manage'
+import { useMotion } from '../settings'
 
 /** reply marks already sent this page, so a double mount never posts twice */
 const marked = new Set<string>()
@@ -64,12 +65,36 @@ export function Reader({
     <aside className="reader" aria-label="bead">
       <div className="reader-scroll" ref={scroller}>
         <ReaderTop id={id} model={model} onClose={onClose} onHome={onHome} />
-        {summary && <h1 className="reader-title">{summary.title}</h1>}
+        {summary && (
+          <h1 className="reader-title">
+            {summary.title}
+            <DoneStamp id={id} closed={summary.status === 'closed'} />
+          </h1>
+        )}
         {isLoading && !data && <p className="quiet">Reading the bead…</p>}
         {error && <p className="error">Could not read this bead: {error.message}</p>}
         {data && <ReaderBody key={id} detail={data} model={model} onOpen={onOpen} onHome={onHome} />}
       </div>
     </aside>
+  )
+}
+
+/**
+ * a closed bead wears a stamp on its title. closing it while it is open (from Manage, a Works
+ * verdict, an agent elsewhere) brings the stamp down once; a bead opened already closed just has it
+ */
+function DoneStamp({ id, closed }: { id: string; closed: boolean }) {
+  const seen = useRef<{ id: string; closed: boolean } | null>(null)
+  const fresh = useRef(false)
+  if (seen.current?.id !== id) fresh.current = false
+  else if (closed && !seen.current.closed) fresh.current = true
+  else if (!closed) fresh.current = false
+  seen.current = { id, closed }
+  if (!closed) return null
+  return (
+    <span className="stamp done-stamp" data-fresh={fresh.current || undefined}>
+      Done
+    </span>
   )
 }
 
@@ -140,7 +165,12 @@ function ReaderBody({
   }
   const latest = detail.comments.at(-1) ?? null
   const earlier = detail.comments.slice(0, -1).reverse()
-  const copy = summary.wait ? WAIT_COPY[summary.wait] : null
+  // your note, sent from this reader, takes the top: it glows there once
+  const firstLatest = useRef(latest?.id ?? null)
+  const freshNote = latest !== null && latest.id !== firstLatest.current && latest.who === 'you'
+  // the board refetch lands before the detail's, so why it waits comes from the board when it has the bead
+  const wait = model.byId.get(summary.id)?.wait ?? summary.wait
+  const copy = wait ? WAIT_COPY[wait] : null
   // your latest note carries the read marker, wherever it sits
   const noteId = [...detail.comments].reverse().find((c) => c.who === 'you')?.id ?? null
   const read = (c: CommentView) => (c.id === noteId && !summary.unreadNote ? detail.noteRead : null)
@@ -152,11 +182,11 @@ function ReaderBody({
     <div className="reader-grid">
       <div className="reader-main">
         <div className="reader-facts">
-          {copy && <span className={`tape w-${summary.wait}`}>{copy.tape}</span>}
+          {copy && <span className={`tape w-${wait}`}>{copy.tape}</span>}
           <span>{statusSentence(detail)}</span>
         </div>
 
-        <section className="now">
+        <section className="now" data-fresh={freshNote || undefined} key={freshNote ? latest?.id : 'now'}>
           {latest ? (
             <Latest comment={latest} detail={detail} read={read(latest)} onPicture={showPicture} />
           ) : (
@@ -299,6 +329,9 @@ function NoteBox({ detail, clear, onClear, readOnly }: { detail: BeadDetail; cle
   const [text, setText] = useState('')
   const [result, setResult] = useState<WriteResult | null>(null)
   const [sending, setSending] = useState(false)
+  // what you just sent, shown back as a receipt until you start another
+  const [sent, setSent] = useState<string | null>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
   const session = useSession()
   const flag = session.data?.config.note.addLabel ?? null
   const clearable = detail.clearable
@@ -310,7 +343,36 @@ function NoteBox({ detail, clear, onClear, readOnly }: { detail: BeadDetail; cle
     setResult(answer)
     setSending(false)
     // the text stays when it did not save
-    if (answer.saved) setText('')
+    if (answer.saved) {
+      setSent(text.trim())
+      setText('')
+    }
+  }
+  if (sent !== null) {
+    return (
+      <section className="note-box">
+        <h2>Leave a note</h2>
+        <div className="note-sent" role="status">
+          <span className="stamp sent-stamp" data-fresh>
+            On the bead
+          </span>
+          <p className="note-sent-text">{sent}</p>
+          <p className="takeaway">
+            It leads this bead now, at the top{flag ? `, flagged ${flag}` : ''}. The next agent on it reads it first.
+          </p>
+          <button
+            type="button"
+            className="press mini"
+            onClick={() => {
+              setSent(null)
+              requestAnimationFrame(() => box.current?.focus())
+            }}
+          >
+            Write another
+          </button>
+        </div>
+      </section>
+    )
   }
   return (
     <section className="note-box">
@@ -321,6 +383,7 @@ function NoteBox({ detail, clear, onClear, readOnly }: { detail: BeadDetail; cle
           : `The next agent on this bead reads it first${flag ? `: it goes on as your note and flags the bead ${flag}` : ''}${willClear ? `, and ${clearable.join(', ')} comes off` : ''}.`}
       </p>
       <textarea
+        ref={box}
         value={text}
         disabled={readOnly}
         onChange={(e) => {
@@ -623,7 +686,7 @@ function PictureBlock({ detail, onPicture }: { detail: BeadDetail; onPicture: (k
 function statusSentence(detail: BeadDetail): string {
   const s = detail.summary
   const parts: string[] = []
-  if (s.status === 'closed') parts.push(`Done ${ago(s.closed)}${detail.closeReason ? `: ${detail.closeReason}` : ''}`)
+  if (s.status === 'closed') parts.push(`Done${s.closed ? ` ${ago(s.closed)}` : ''}${detail.closeReason ? `: ${detail.closeReason}` : ''}`)
   else if (s.status === 'in_progress') parts.push('An agent is on it')
   else if (s.status === 'blocked') parts.push('Blocked')
   else if (s.status === 'deferred') parts.push('Snoozed')
@@ -727,6 +790,7 @@ function Clamp({ children }: { children: React.ReactNode }) {
   const [long, setLong] = useState(false)
   const [open, setOpen] = useState(false)
   const [height, setHeight] = useState<string>(`${CLAMP_PX}px`)
+  const motion = useMotion()
   useLayoutEffect(() => {
     const el = box.current
     if (el) setLong(el.scrollHeight > CLAMP_PX + 80)
@@ -734,7 +798,11 @@ function Clamp({ children }: { children: React.ReactNode }) {
   const toggle = () => {
     const el = box.current
     if (!el) return
-    if (!open) {
+    // with calm or no motion there is no transition to wait for: it opens and shuts at once
+    if (motion !== 'full') {
+      setHeight(open ? `${CLAMP_PX}px` : 'none')
+      setOpen(!open)
+    } else if (!open) {
       setHeight(`${el.scrollHeight}px`)
       setOpen(true)
     } else {

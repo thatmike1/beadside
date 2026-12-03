@@ -397,3 +397,119 @@
 .verdict-note.instant .reveal-inner {
   transition: none;
 }
+
+/* ---------- the second after a write, in the reader ----------
+   a closed bead wears a stamp on its title; closing it while you look brings the stamp down
+   once. a note you send comes back as a receipt where you wrote it, and glows once at the top,
+   where it now leads */
+.stamp {
+  display: inline-block;
+  padding: 0.08em 0.42em 0.12em;
+  border: 2.5px solid currentColor;
+  border-radius: 10px;
+  font-family: var(--display);
+  font-weight: 760;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  white-space: nowrap;
+  rotate: -4deg;
+}
+@supports (corner-shape: squircle) {
+  .stamp {
+    border-radius: 14px;
+    corner-shape: squircle;
+  }
+}
+.done-stamp {
+  margin-left: 0.4em;
+  font-size: 0.56em;
+  vertical-align: 0.28em;
+  color: var(--try);
+  background: color-mix(in oklch, var(--try) 8%, transparent);
+}
+.stamp[data-fresh] {
+  animation: stamp-down 460ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+/* it comes down from above the page, lands a touch past its size and settles: a press, not a bounce */
+@keyframes stamp-down {
+  0% {
+    opacity: 0;
+    scale: 1.9;
+    rotate: -10deg;
+  }
+  45% {
+    opacity: 1;
+    scale: 0.97;
+    rotate: -4deg;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+    rotate: -4deg;
+  }
+}
+.note-sent {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 16px 18px 16px;
+  border-radius: 16px;
+  background: var(--reply-fill);
+}
+@supports (corner-shape: squircle) {
+  .note-sent {
+    border-radius: 22px;
+    corner-shape: squircle;
+  }
+}
+.sent-stamp {
+  color: var(--reply);
+  font-size: 14px;
+}
+.note-sent-text {
+  font-size: 16px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  animation: sent-text 360ms ease-out 140ms both;
+}
+@keyframes sent-text {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.note-sent .takeaway {
+  color: var(--ink-2);
+}
+.now {
+  position: relative;
+  isolation: isolate;
+}
+.now[data-fresh]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -8px -12px;
+  border-radius: 14px;
+  background: var(--reply-fill);
+  animation: now-glow 1800ms ease-out both;
+}
+@keyframes now-glow {
+  0%,
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+:root[data-motion='calm'] .stamp[data-fresh] {
+  animation: fade-in 200ms ease-out both;
+}
+:root[data-motion='calm'] .note-sent-text {
+  animation: none;
+}

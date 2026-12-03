@@ -26,3 +26,20 @@
 :root:is([data-motion='calm'], [data-motion='off']) .reader {
   animation: none;
 }
+
+/* calm: what grows or travels elsewhere appears in place, and only fades where a fade helps */
+:root[data-motion='calm'] .toast-host {
+  transform: none;
+  transition: opacity 160ms ease;
+}
+:root[data-motion='calm'] :is(.reveal, .clamp-body) {
+  transition: none;
+}
+:root[data-motion='calm'] .chev {
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+:root[data-motion='calm'] :is(.main, .picture-grid img, .sb i, .loose-line-arrow, .loose-row) {
+  transition: none;
+}
