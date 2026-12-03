@@ -51,7 +51,13 @@ export function SettingsButton() {
       setOpen(false)
     }
     document.addEventListener('pointerdown', outside)
-    return () => document.removeEventListener('pointerdown', outside)
+    // back and forward move the page under it: the panel closes, as a click outside closes it
+    const leave = () => setOpen(false)
+    window.addEventListener('popstate', leave)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      window.removeEventListener('popstate', leave)
+    }
   }, [open])
 
   return (

@@ -28,6 +28,13 @@ export function LightboxProvider({ children, onOpenBead }: { children: ReactNode
   const api = useMemo(() => ({ show }), [show])
 
   useLayer('lightbox', shown !== null)
+  // back and forward leave the view it opened over, so it goes with it
+  useEffect(() => {
+    if (!shown) return
+    const leave = () => setShown(null)
+    window.addEventListener('popstate', leave)
+    return () => window.removeEventListener('popstate', leave)
+  }, [shown])
   useEffect(() => {
     if (!shown) return
     // the lightbox is the topmost layer: its keys stop here, so nothing behind it moves
