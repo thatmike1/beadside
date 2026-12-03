@@ -113,7 +113,8 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
     const moving = setTimeout(() => {
       if (shownId.current === bead.id && after !== null) setCurrentId(tries[after]!.id)
     }, MOVE_ON_MS)
-    const result = await writes.verdict(bead, step.verdict, step.note)
+    // the toast names the check as its card does
+    const result = await writes.verdict({ ...bead, title: bead.tryTitle || bead.title }, step.verdict, step.note)
     setInFlight(({ [bead.id]: _, ...rest }) => rest)
     if (!result.saved) {
       clearTimeout(moving)
