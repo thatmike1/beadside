@@ -30,7 +30,7 @@ describe('read-only guard', () => {
     for (const args of [
       ['create', 'a title'],
       ['q', '--labels=fun', '--', 'thought'],
-      ['update', 'x-1', '--add-label=from-mike'],
+      ['update', 'x-1', '--add-label=human-note'],
       ['close', 'x-1', '--reason', 'r'],
       ['reopen', 'x-1'],
       ['delete', 'x-1', '--force'],
@@ -52,9 +52,9 @@ describe('read-only guard', () => {
 
   it('a read-only client never spawns a write and answers "not saved: this board is read-only"', async () => {
     const { calls, runner } = recordingRunner()
-    const client = new BeadsClient('/repo', runner, { readOnly: true, actor: 'human:mike' })
+    const client = new BeadsClient('/repo', runner, { readOnly: true, actor: 'human:alice' })
 
-    await expect(client.comment('x-1', 'a note', { addLabel: 'from-mike' })).rejects.toBeInstanceOf(ReadOnlyError)
+    await expect(client.comment('x-1', 'a note', { addLabel: 'human-note' })).rejects.toBeInstanceOf(ReadOnlyError)
     await expect(client.kvSet('beadside.seen.dev.x-1', '2026-12-02T00:00:00Z')).rejects.toThrow(/not saved: this board is read-only/)
     await expect(client.create('a thought', ['random-thought'])).rejects.toThrow(/not saved: this board is read-only/)
     await expect(client.setStatus('x-1', 'closed')).rejects.toThrow(/not saved: this board is read-only/)

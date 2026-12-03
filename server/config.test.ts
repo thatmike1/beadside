@@ -80,8 +80,8 @@ const FULL_CONFIG = {
 
 describe('human identity config', () => {
   it('resolves id and name, defaulting the name from the id', () => {
-    expect(resolveConfig({ human: { id: 'human:mike', name: 'Mike' } }).human).toEqual({ id: 'human:mike', name: 'Mike' })
-    expect(resolveConfig({ human: { id: 'human:mike' } }).human).toEqual({ id: 'human:mike', name: 'mike' })
+    expect(resolveConfig({ human: { id: 'human:alice', name: 'Alice' } }).human).toEqual({ id: 'human:alice', name: 'Alice' })
+    expect(resolveConfig({ human: { id: 'human:alice' } }).human).toEqual({ id: 'human:alice', name: 'alice' })
   })
 
   it('rejects ids that would read as an agent, a flag or nothing', () => {

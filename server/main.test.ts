@@ -89,8 +89,8 @@ describe('human identity', () => {
   })
 
   it('prefers the configured human', () => {
-    const config = resolveConfig({ human: { id: 'human:mike', name: 'Mike' } })
-    expect(resolveHuman(config, process.cwd())).toEqual({ id: 'human:mike', name: 'Mike' })
+    const config = resolveConfig({ human: { id: 'human:alice', name: 'Alice' } })
+    expect(resolveHuman(config, process.cwd())).toEqual({ id: 'human:alice', name: 'Alice' })
   })
 })
 

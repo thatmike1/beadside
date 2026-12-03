@@ -41,7 +41,7 @@ const state = async (response: Response) => (await response.json()) as InboxStat
 
 describe('device names', () => {
   it('turns a hostname into one key segment', () => {
-    expect(deviceName('thatmike1-MS-7B86')).toBe('thatmike1-ms-7b86')
+    expect(deviceName('desk-MS-7B86')).toBe('desk-ms-7b86')
     expect(deviceName('box.example.org')).toBe('box-example-org')
     expect(deviceName('...')).toBe('board')
   })

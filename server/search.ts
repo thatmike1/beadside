@@ -71,7 +71,7 @@ export function parseQuery(query: string): string[] {
   return terms
 }
 
-/** the id without its repo prefix: `ccChat-general-1x78.1` gives `1x78.1` */
+/** the id without its repo prefix: `myrepo-1x78.1` gives `1x78.1` */
 function shortOf(id: string): string {
   const base = id.replace(/\.\d+$/, '')
   const cut = base.lastIndexOf('-')

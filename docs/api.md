@@ -60,7 +60,7 @@ interface Author {           // the server's reading of a stored author string
 interface Comment {
   id: string
   issue_id: string
-  author: string             // canonical, as bd stores it: human:mike, agent:claude, agent:codex, agent:gemini
+  author: string             // canonical, as bd stores it: human:alice, agent:claude, agent:codex, agent:gemini
   text: string               // markdown
   created_at: string
   by: Author
@@ -284,7 +284,7 @@ These writes go through the same one-at-a-time queue as the others but keep the 
 
 ## Comment authors
 
-bd stores whatever author a comment is written with. The board writes as its configured human (`"human": { "id": "human:mike", "name": "Mike" }` in `.beadside.json`; without it, `human:<git user.name>`). Agents write as `agent:<provider>` by running bd with `BEADS_ACTOR` set, which bd uses as the default comment author. Reading an author:
+bd stores whatever author a comment is written with. The board writes as its configured human (`"human": { "id": "human:alice", "name": "Alice" }` in `.beadside.json`; without it, `human:<git user.name>`). Agents write as `agent:<provider>` by running bd with `BEADS_ACTOR` set, which bd uses as the default comment author. Reading an author:
 
 - the configured human id: human, `self`, shown as You
 - `agent:<provider>`, or a bare `Claude` / `Codex` / `Gemini`: agent, named after the provider; plain `agent` is Agent

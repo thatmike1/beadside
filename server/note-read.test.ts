@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest'
 import type { AuditEvent } from './bd'
 import { noteRead } from './note-read'
 
-const human = { id: 'human:mike', name: 'Mike' }
-const note = { author: 'human:mike', created_at: '2026-10-20T10:58:25Z' }
+const human = { id: 'human:alice', name: 'Alice' }
+const note = { author: 'human:alice', created_at: '2026-10-20T10:58:25Z' }
 const removed = (label: string, at: string, actor = 'agent:claude'): AuditEvent => ({
   event_type: 'label_removed',
   actor,
   comment: `Removed label: ${label}`,
   created_at: at,
 })
-const base = { labels: ['income'], flag: 'from-mike', human }
+const base = { labels: ['income'], flag: 'human-note', human }
 
 describe('noteRead', () => {
   it('reads the flag removal after the note from the audit events', () => {
@@ -18,8 +18,8 @@ describe('noteRead', () => {
       ...base,
       comments: [note, { author: 'agent:codex', created_at: '2026-10-20T11:10:00Z' }],
       events: [
-        removed('from-mike', '2026-10-20T11:02:40Z'),
-        { event_type: 'label_added', actor: 'human:mike', comment: 'Added label: from-mike', created_at: '2026-10-20T10:58:26Z' },
+        removed('human-note', '2026-10-20T11:02:40Z'),
+        { event_type: 'label_added', actor: 'human:alice', comment: 'Added label: human-note', created_at: '2026-10-20T10:58:26Z' },
       ],
     })
     expect(read).toEqual({
@@ -35,10 +35,10 @@ describe('noteRead', () => {
       ...base,
       comments: [note],
       events: [
-        removed('from-mike', '2026-10-20T12:00:00Z', 'agent:codex'),
-        removed('needs-mike', '2026-10-20T11:00:00Z'),
-        removed('from-mike', '2026-10-20T11:30:00Z', 'agent:gemini'),
-        removed('from-mike', '2026-10-19T09:00:00Z'),
+        removed('human-note', '2026-10-20T12:00:00Z', 'agent:codex'),
+        removed('needs-human', '2026-10-20T11:00:00Z'),
+        removed('human-note', '2026-10-20T11:30:00Z', 'agent:gemini'),
+        removed('human-note', '2026-10-19T09:00:00Z'),
       ],
     })
     expect(read?.at).toBe('2026-10-20T11:30:00Z')
@@ -48,15 +48,15 @@ describe('noteRead', () => {
   it('counts a removal in the same second as the note, since bd stamps events in whole seconds', () => {
     const read = noteRead({
       ...base,
-      comments: [{ author: 'human:mike', created_at: '2026-10-20T10:58:25.400Z' }],
-      events: [removed('from-mike', '2026-10-20T10:58:25Z')],
+      comments: [{ author: 'human:alice', created_at: '2026-10-20T10:58:25.400Z' }],
+      events: [removed('human-note', '2026-10-20T10:58:25Z')],
     })
     expect(read?.source).toBe('label')
   })
 
   it('shows nothing while the bead still carries the flag', () => {
     expect(
-      noteRead({ ...base, labels: ['from-mike'], comments: [note], events: [removed('from-mike', '2026-10-20T11:02:40Z')] }),
+      noteRead({ ...base, labels: ['human-note'], comments: [note], events: [removed('human-note', '2026-10-20T11:02:40Z')] }),
     ).toBeNull()
   })
 
@@ -65,7 +65,7 @@ describe('noteRead', () => {
       noteRead({
         ...base,
         comments: [{ author: 'agent:claude', created_at: '2026-10-20T11:00:00Z' }],
-        events: [removed('from-mike', '2026-10-20T11:02:40Z')],
+        events: [removed('human-note', '2026-10-20T11:02:40Z')],
       }),
     ).toBeNull()
   })
@@ -78,7 +78,7 @@ describe('noteRead', () => {
         note,
         { author: 'agent:gemini', created_at: '2026-10-20T12:00:00Z' },
         { author: 'agent:claude', created_at: '2026-10-20T11:05:00Z' },
-        { author: 'michal.psencik', created_at: '2026-10-20T11:00:00Z' },
+        { author: 'pat.shared', created_at: '2026-10-20T11:00:00Z' },
       ],
       events: [],
     })
@@ -89,7 +89,7 @@ describe('noteRead', () => {
     const read = noteRead({
       ...base,
       comments: [note, { author: 'agent:claude', created_at: '2026-10-20T11:05:00Z' }],
-      events: [removed('from-mike', '2026-10-19T09:00:00Z')],
+      events: [removed('human-note', '2026-10-19T09:00:00Z')],
     })
     expect(read?.source).toBe('reply')
   })
@@ -98,7 +98,7 @@ describe('noteRead', () => {
     const read = noteRead({
       ...base,
       comments: [
-        { author: 'human:mike', created_at: '2026-10-18T10:00:00Z' },
+        { author: 'human:alice', created_at: '2026-10-18T10:00:00Z' },
         { author: 'agent:claude', created_at: '2026-10-18T11:00:00Z' },
         note,
       ],
@@ -112,7 +112,7 @@ describe('noteRead', () => {
       ...base,
       flag: null,
       comments: [note, { author: 'agent:claude', created_at: '2026-10-20T11:05:00Z' }],
-      events: [removed('from-mike', '2026-10-20T11:02:40Z')],
+      events: [removed('human-note', '2026-10-20T11:02:40Z')],
     })
     expect(read?.source).toBe('reply')
   })

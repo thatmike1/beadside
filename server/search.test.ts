@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Comment, Issue, IssueWithComments } from './bd'
 import { excerptAround, parseQuery, searchIssues } from './search'
 
-const human = { id: 'human:mike', name: 'Mike' }
+const human = { id: 'human:alice', name: 'Alice' }
 
 function entry(id: string, fields: Partial<Issue> = {}, comments: Partial<Comment>[] = []): IssueWithComments {
   return {
@@ -36,7 +36,7 @@ const corpus = [
   entry('repo-a1', { title: 'Search board for words', description: 'unrelated lead text' }),
   entry('repo-b2', { title: 'Other', description: 'we need to search board contents somewhere' }),
   entry('repo-c3', { title: 'Notes only', notes: 'the cooler swap happens monday' }),
-  entry('repo-d4', { title: 'Buried', status: 'closed' }, [{ text: 'first' }, { text: 'image attachments were discussed', author: 'human:mike' }]),
+  entry('repo-d4', { title: 'Buried', status: 'closed' }, [{ text: 'first' }, { text: 'image attachments were discussed', author: 'human:alice' }]),
   entry('repo-e5', { title: 'Parked idea', status: 'deferred', description: 'Česká pošta letters' }),
   entry('repo-e5.1', { title: 'child of e5' }),
 ]
@@ -66,7 +66,7 @@ describe('searchIssues', () => {
   it('points a comment hit at the comment with its author', () => {
     const { hits } = searchIssues(corpus, 'attachments', { human })
     expect(hits[0]).toMatchObject({ id: 'repo-d4', field: 'comment', status: 'closed' })
-    expect(hits[0]!.comment).toMatchObject({ id: 'c1', author: 'human:mike', by: { kind: 'human', self: true } })
+    expect(hits[0]!.comment).toMatchObject({ id: 'c1', author: 'human:alice', by: { kind: 'human', self: true } })
   })
 
   it('puts an exact short id first', () => {

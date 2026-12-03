@@ -208,13 +208,13 @@ describe('comment', () => {
   })
 
   it('adds and clears labels in one update, without reading the issue first', async () => {
-    const { client, calls } = clientFor('open', { labels: ['needs-human', 'other'] }, 'human:mike')
+    const { client, calls } = clientFor('open', { labels: ['needs-human', 'other'] }, 'human:alice')
     await client.comment('repo-abc', 'verdict', {
       addLabel: 'from-human',
       clearLabels: ['needs-human', 'non-existent'],
     })
     expect(calls).toEqual([
-      ['comments', 'add', 'repo-abc', '--author=human:mike', '--', 'verdict'],
+      ['comments', 'add', 'repo-abc', '--author=human:alice', '--', 'verdict'],
       ['update', 'repo-abc', '--add-label=from-human', '--remove-label=needs-human', '--remove-label=non-existent'],
     ])
   })
@@ -240,14 +240,14 @@ describe('status transitions', () => {
   })
 
   it('drops another actor claim before closing, and keeps its own', async () => {
-    const a = clientFor('open', { assignee: 'agent:codex' }, 'human:mike')
+    const a = clientFor('open', { assignee: 'agent:codex' }, 'human:alice')
     await a.client.setStatus('repo-abc', 'closed')
     expect(write(a.calls)).toEqual([
       ['update', 'repo-abc', '--assignee', '', '--force'],
       ['close', 'repo-abc', '--reason', 'closed from beadside'],
     ])
 
-    const b = clientFor('open', { assignee: 'human:mike' }, 'human:mike')
+    const b = clientFor('open', { assignee: 'human:alice' }, 'human:alice')
     await b.client.setStatus('repo-abc', 'closed')
     expect(write(b.calls)).toEqual([['close', 'repo-abc', '--reason', 'closed from beadside']])
   })

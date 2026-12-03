@@ -52,10 +52,10 @@ describe('parseAsk', () => {
 
   it('reads an answer, a string-stored value and bare option words', () => {
     const answered = parseAsk(
-      { ask: { ...ASK, answered: { at: '2026-10-28T07:00:00Z', by: 'human:mike', via: 'hub', text: 'apply' } } },
+      { ask: { ...ASK, answered: { at: '2026-10-28T07:00:00Z', by: 'human:alice', via: 'hub', text: 'apply' } } },
       'ask',
     )
-    expect(answered?.answered).toEqual({ at: '2026-10-28T07:00:00Z', by: 'human:mike', via: 'hub', text: 'apply' })
+    expect(answered?.answered).toEqual({ at: '2026-10-28T07:00:00Z', by: 'human:alice', via: 'hub', text: 'apply' })
     expect(parseAsk({ ask: JSON.stringify({ question: 'go?', options: ['yes', 'no'] }) }, 'ask')?.options).toEqual([
       { k: 'yes', sub: null },
       { k: 'no', sub: null },
@@ -74,9 +74,9 @@ describe('parseAsk', () => {
 describe('answeredAsk', () => {
   it('keeps every stored field and fills the answer, cutting long text', () => {
     const at = new Date('2026-10-28T07:00:00Z')
-    const out = answeredAsk({ ...ASK, extra: 'kept' }, { text: '  apply  ', by: 'human:mike', via: 'hub', at })
-    expect(out).toMatchObject({ ...ASK, extra: 'kept', answered: { at: at.toISOString(), by: 'human:mike', via: 'hub', text: 'apply' } })
-    const long = answeredAsk(ASK, { text: 'x'.repeat(2000), by: 'human:mike', via: 'beadside', at })
+    const out = answeredAsk({ ...ASK, extra: 'kept' }, { text: '  apply  ', by: 'human:alice', via: 'hub', at })
+    expect(out).toMatchObject({ ...ASK, extra: 'kept', answered: { at: at.toISOString(), by: 'human:alice', via: 'hub', text: 'apply' } })
+    const long = answeredAsk(ASK, { text: 'x'.repeat(2000), by: 'human:alice', via: 'beadside', at })
     expect((long['answered'] as { text: string }).text).toHaveLength(MAX_ANSWER_TEXT)
   })
 
@@ -91,7 +91,7 @@ describe('askEntries', () => {
   const corpus = [
     entry('repo-a1', 'open', { ask: ASK }),
     entry('repo-a2', 'closed', { ask: ASK }),
-    entry('repo-a3', 'pinned', { ask: { ...ASK, answered: { at: 'x', by: 'human:mike' } } }),
+    entry('repo-a3', 'pinned', { ask: { ...ASK, answered: { at: 'x', by: 'human:alice' } } }),
     entry('repo-a4', 'open'),
     entry('repo-a5', 'closed'),
   ]
