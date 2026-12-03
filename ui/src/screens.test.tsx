@@ -1,0 +1,424 @@
+// @vitest-environment happy-dom
+// the whole app rendered in a DOM over a fake server, for the screens a reviewer keeps opening:
+// the reader switching beads, the reader after each write's answer lands, the run-through giving a
+// verdict and moving on, a lane row leaving, and a Loose ends row settled and undone. the fake
+// server's reads can be held, so a test sees the screen the write's own answer made, before the
+// refetch could have fixed it
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { App } from './app'
+import type { BeadDetail, BeadSummary, BoardPayload, CommentView, WaitFields } from './board-types'
+import { queryClient } from './query'
+import { fakeBead } from './test-beads'
+import { toasts } from './toasts'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+// a browser marks a cancelled animation's `finished` rejection as handled; happy-dom reports it
+const animate = Element.prototype.animate
+Element.prototype.animate = function (...args: Parameters<Element['animate']>) {
+  const animation = animate.apply(this, args)
+  animation.finished.catch(() => undefined)
+  return animation
+}
+
+const DAY = 86_400_000
+const iso = (ms: number) => new Date(ms).toISOString()
+
+// ---- the fake server
+
+interface Store {
+  beads: Map<string, BeadSummary>
+  comments: Map<string, CommentView[]>
+  extra: Map<string, Partial<BeadDetail>>
+}
+
+let store: Store
+let sent: { path: string; body: unknown }[]
+/** while set, every read of the board or a bead waits for it */
+let readGate: Promise<void> | null
+/** paths a write refuses with a 500 */
+let failing: Set<string>
+/** every console.error and warning react raised */
+let warnings: string[]
+
+function gate() {
+  let open = () => {}
+  const promise = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return { promise, open }
+}
+
+const waitsOf = (b: BeadSummary): WaitFields => ({
+  id: b.id,
+  status: b.status,
+  labels: b.labels,
+  wait: b.wait,
+  waitAt: b.waitAt,
+  waitFrom: b.waitFrom,
+  question: b.question,
+  reply: b.reply,
+  replySeen: b.replySeen,
+  unreadNote: b.unreadNote,
+  readyToTry: b.readyToTry,
+  snoozed: b.snoozed,
+  assignee: b.assignee,
+})
+
+function detailOf(id: string): BeadDetail {
+  const summary = store.beads.get(id)!
+  return {
+    summary,
+    description: `what ${summary.title} is about`,
+    notes: '',
+    design: '',
+    acceptance: '',
+    closeReason: '',
+    comments: store.comments.get(id) ?? [],
+    links: [],
+    pictures: [],
+    missing: [],
+    refs: {},
+    tryKit: null,
+    ask: null,
+    clearable: summary.labels.filter((l) => l === 'needs-human'),
+    noteRead: null,
+    sessions: null,
+    noteLines: [],
+    ...store.extra.get(id),
+  }
+}
+
+const comment = (id: string, who: 'you' | 'agent', headline: string): CommentView => ({
+  id,
+  who,
+  name: who === 'you' ? 'You' : 'Claude',
+  at: iso(Date.now()),
+  headline,
+  rest: '',
+  text: headline,
+} as CommentView)
+
+function update(id: string, change: Partial<BeadSummary>) {
+  store.beads.set(id, { ...store.beads.get(id)!, ...change })
+}
+
+function fakeServer() {
+  return vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const path = String(input)
+    const method = init?.method ?? 'GET'
+    if (path === '/api/session') {
+      return Response.json({
+        token: 't',
+        readOnly: false,
+        human: { id: 'human:sam', name: 'Sam' },
+        me: 'human:sam',
+        device: 'test',
+        repo: { name: 'demo', path: '/demo' },
+        agentsview: null,
+        config: { note: { addLabel: 'from-human', offerToClear: ['needs-human'] } },
+      })
+    }
+    if (path.startsWith('/api/inbox-state')) return Response.json({ device: 'test', seen: {}, picks: { day: 'x', ids: ['demo-s'] } })
+    if (method === 'GET') {
+      if (readGate) await readGate
+      if (path === '/api/board') {
+        const board: BoardPayload = { generated: '', repo: 'demo', human: 'Sam', readOnly: false, live: false, lanes: [], beads: [...store.beads.values()] }
+        return Response.json(board)
+      }
+      const bead = /^\/api\/beads\/(.+)$/.exec(path)
+      if (bead) return Response.json(detailOf(decodeURIComponent(bead[1]!)))
+      return Response.json({ error: 'not here' }, { status: 404 })
+    }
+    const body = init?.body ? JSON.parse(String(init.body)) : {}
+    sent.push({ path, body })
+    if (failing.has(path)) return Response.json({ error: 'the store is busy' }, { status: 500 })
+    const write = /^\/api\/issues\/([^/]+)\/(.+)$/.exec(path)
+    if (!write) return Response.json({ error: 'not here' }, { status: 404 })
+    const id = decodeURIComponent(write[1]!)
+    const route = write[2]!
+    const fresh = () => {
+      const d = detailOf(id)
+      return { issue: { id, status: d.summary.status, labels: d.summary.labels }, waits: waitsOf(d.summary), views: d.comments }
+    }
+    if (route === 'comment') {
+      store.comments.set(id, [...(store.comments.get(id) ?? []), comment(`n${sent.length}`, 'you', body.text)])
+      const labels = store.beads.get(id)!.labels.filter((l) => !(body.clear && l === 'needs-human'))
+      update(id, { labels: [...labels, 'from-human'], wait: body.clear ? null : store.beads.get(id)!.wait })
+      return Response.json(fresh())
+    }
+    if (route === 'try/verdict') {
+      store.comments.set(id, [...(store.comments.get(id) ?? []), comment(`v${sent.length}`, 'you', `Tried it: ${body.verdict}`)])
+      if (body.verdict === 'works') update(id, { status: 'closed', readyToTry: false, wait: null, labels: [] })
+      return Response.json({ ...fresh(), verdict: { result: body.verdict, at: iso(Date.now()) } })
+    }
+    if (route === 'due') {
+      const due = body.due === null ? null : body.due.startsWith('+') ? iso(Date.now() + Number(body.due.slice(1, -1)) * 7 * DAY) : body.due
+      update(id, { due })
+      return Response.json({ issue: { id, status: store.beads.get(id)!.status, labels: [], due_at: due } })
+    }
+    if (route === 'status') {
+      update(id, { status: body.status })
+      return Response.json({ issue: { id, status: body.status, labels: [] }, waits: waitsOf(store.beads.get(id)!) })
+    }
+    if (route === 'seen') return Response.json({ id, at: body.at })
+    return Response.json({ issue: { id, status: 'open', labels: [] } })
+  })
+}
+
+// ---- rendering
+
+let root: Root | null = null
+let host: HTMLElement
+
+const settle = async (ms = 0) => {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms))
+  })
+}
+
+/** waits, a tick at a time, until `check` holds; fails with what it last saw */
+async function until(check: () => boolean, what: string, ms = 2000) {
+  const end = Date.now() + ms
+  while (!check()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await settle(10)
+  }
+}
+
+async function mount(hash = '#/') {
+  window.location.hash = hash
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  await act(async () => {
+    root!.render(
+      <QueryClientProvider client={queryClient}>
+        <App />
+      </QueryClientProvider>,
+    )
+  })
+  await until(() => !!host.querySelector('.masthead'), 'the board')
+}
+
+async function go(hash: string) {
+  await act(async () => {
+    window.location.hash = hash
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+  })
+  await settle()
+}
+
+const all = (selector: string) => [...host.querySelectorAll<HTMLElement>(selector)]
+const one = (selector: string) => {
+  const found = host.querySelector<HTMLElement>(selector)
+  if (!found) throw new Error(`nothing matches ${selector}`)
+  return found
+}
+const text = (selector: string) => host.querySelector(selector)?.textContent ?? ''
+const button = (label: string | RegExp, within: ParentNode = host) => {
+  const found = [...within.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+    typeof label === 'string' ? b.textContent?.trim() === label : label.test(b.textContent ?? ''),
+  )
+  if (!found) throw new Error(`no button ${label}`)
+  return found
+}
+
+async function click(el: HTMLElement) {
+  await act(async () => {
+    el.click()
+  })
+  await settle()
+}
+
+/** types into a controlled textarea or input the way a browser does */
+async function type(el: HTMLTextAreaElement | HTMLInputElement, value: string) {
+  await act(async () => {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+beforeEach(() => {
+  const now = Date.now()
+  store = { beads: new Map(), comments: new Map(), extra: new Map() }
+  const beads = [
+    fakeBead('demo-a', { title: 'Paint the fence', wait: 'decide', waitAt: iso(now - DAY), labels: ['needs-human'] }),
+    fakeBead('demo-b', { title: 'Fix the gate' }),
+    fakeBead('demo-c', { title: 'Order the seeds' }),
+    fakeBead('demo-t', { title: 'Ship the lamp', tryTitle: 'Switch the lamp on at dusk', wait: 'try', readyToTry: true, labels: ['try-it'] }),
+    fakeBead('demo-u', { title: 'Ship the bell', tryTitle: 'Ring the bell twice', wait: 'try', readyToTry: true, labels: ['try-it'] }),
+    fakeBead('demo-d', { title: 'Renew the permit', due: iso(now - 3 * DAY) }),
+    fakeBead('demo-r', { title: 'Sort the shed', wait: 'reply', reply: { at: iso(now - DAY), name: 'Claude' } }),
+    fakeBead('demo-s', { title: 'Sweep the attic', updated: iso(now - 60 * DAY) }),
+  ]
+  for (const b of beads) store.beads.set(b.id, b)
+  store.comments.set('demo-a', [comment('a1', 'agent', 'Which colour do you want?')])
+  for (const id of ['demo-t', 'demo-u']) {
+    const b = store.beads.get(id)!
+    store.extra.set(id, {
+      tryKit: { live: true, title: b.tryTitle!, app: null, why: null, verified: null, expect: null, shipped: null, commit: null, steps: [], kit: [], last: null },
+    })
+  }
+  sent = []
+  readGate = null
+  failing = new Set()
+  warnings = []
+  vi.stubGlobal('fetch', fakeServer())
+  const record = (...args: unknown[]) => warnings.push(args.map(String).join(' '))
+  vi.spyOn(console, 'error').mockImplementation(record)
+  vi.spyOn(console, 'warn').mockImplementation(record)
+  queryClient.clear()
+  toasts.dismiss()
+})
+
+afterEach(async () => {
+  await act(async () => root?.unmount())
+  root = null
+  host?.remove()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  // nothing on any screen made react complain: no duplicate keys, no updates outside act
+  expect(warnings.filter((w) => /Warning|key|act\(/.test(w))).toEqual([])
+})
+
+describe('the reader', () => {
+  it('switching between three beads shows one header, the right title, and keeps each draft', async () => {
+    await mount('#/?b=demo-a')
+    await until(() => !!host.querySelector('.note-box textarea'), 'the note box of a')
+    await type(one('.note-box textarea') as HTMLTextAreaElement, 'blue, not green')
+
+    await go('#/?b=demo-b')
+    await until(() => text('.reader-title').startsWith('Fix the gate') && !!host.querySelector('.note-box textarea'), 'b in the reader')
+    expect(all('.reader-top')).toHaveLength(1)
+    expect((one('.note-box textarea') as HTMLTextAreaElement).value).toBe('')
+    await type(one('.note-box textarea') as HTMLTextAreaElement, 'oil the hinge')
+
+    await go('#/?b=demo-c')
+    await until(() => text('.reader-title').startsWith('Order the seeds') && !!host.querySelector('.note-box textarea'), 'c in the reader')
+    expect(all('.reader-top')).toHaveLength(1)
+    expect(all('.reader-top .id').map((e) => e.textContent)).toEqual(['demo-c'])
+
+    await go('#/?b=demo-a')
+    await until(() => text('.reader-title').startsWith('Paint the fence') && !!host.querySelector('.note-box textarea'), 'a again')
+    expect(all('.reader-top')).toHaveLength(1)
+    expect((one('.note-box textarea') as HTMLTextAreaElement).value).toBe('blue, not green')
+    await go('#/?b=demo-b')
+    await until(() => text('.reader-title').startsWith('Fix the gate') && !!host.querySelector('.note-box textarea'), 'b again')
+    expect((one('.note-box textarea') as HTMLTextAreaElement).value).toBe('oil the hinge')
+  })
+
+  it('shows a note with clear at once: latest, no clear offered again, the lane row leaves', async () => {
+    await mount('#/?b=demo-a')
+    await until(() => !!host.querySelector('.note-box textarea'), 'the note box')
+    expect(all('.lane-row').some((r) => r.textContent?.includes('Paint the fence'))).toBe(true)
+    expect(text('.note-box')).toContain('and clear needs-human')
+    await type(one('.note-box textarea') as HTMLTextAreaElement, 'blue it is')
+    // the refetch after the write waits: what shows comes from the write's own answer
+    const held = gate()
+    readGate = held.promise
+    await click(button('Send note'))
+    await until(() => toasts.get()?.message === 'Note on demo-a, needs-human cleared', 'the toast')
+    expect(text('.now .now-headline')).toBe('blue it is')
+    expect(text('.note-box')).not.toContain('and clear')
+    await click(button('Write another'))
+    expect(text('.note-box')).not.toContain('needs-human comes off')
+    expect(text('.note-box')).not.toContain('and clear')
+    // the row leaves its lane
+    await until(() => !all('.lane-row:not([data-leaving])').some((r) => r.textContent?.includes('Paint the fence')), 'the row leaving')
+    readGate = null
+    held.open()
+    await settle()
+  })
+
+  it('shows a works verdict at once: closed in Manage, the stamp, the latest, the count', async () => {
+    await mount('#/?b=demo-t')
+    await until(() => !!host.querySelector('.try .chip.good'), 'the check')
+    expect(text('.try-mark')).toContain('2 ready to try')
+    const held = gate()
+    readGate = held.promise
+    await click(one('.try .chip.good'))
+    await until(() => /works, closed/.test(toasts.get()?.message ?? ''), 'the toast')
+    expect(text('.manage-now')).toBe('done')
+    expect(all('.done-stamp')).toHaveLength(1)
+    expect(text('.now .now-headline')).toBe('Tried it: works')
+    expect(text('.try-mark')).toContain('1 ready to try')
+    readGate = null
+    held.open()
+    await settle()
+  })
+
+  it('tries a seen mark that did not save again the next time the bead opens', async () => {
+    failing.add('/api/issues/demo-r/seen')
+    await mount('#/?b=demo-r')
+    await until(() => sent.filter((s) => s.path.endsWith('/seen')).length === 1, 'the first mark')
+    await until(() => toasts.get()?.tone === 'error', 'the failure')
+    failing.clear()
+    await go('#/')
+    await go('#/?b=demo-r')
+    await until(() => sent.filter((s) => s.path.endsWith('/seen')).length === 2, 'the second mark')
+  })
+})
+
+describe('the run-through', () => {
+  it('gives a verdict, names the check in the toast and moves on to the next', async () => {
+    await mount('#/try')
+    await until(() => !!host.querySelector('.run-title'), 'the first check')
+    const first = text('.run-title')
+    expect(['Switch the lamp on at dusk', 'Ring the bell twice']).toContain(first)
+    await click(button(/^Works/, one('.verdicts')))
+    await until(() => /works, closed/.test(toasts.get()?.message ?? ''), 'the toast')
+    expect(toasts.get()?.message).toContain(`“${first}”`)
+    await until(() => text('.run-title') !== first && text('.run-title') !== '', 'the next check')
+    expect(all('.run-title')).toHaveLength(1)
+  })
+})
+
+/** a local date `days` from today, as the date input gives it */
+const dayFromNow = (days: number) => {
+  const d = new Date(Date.now() + days * DAY)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+describe('loose ends', () => {
+  it('settles a row re-dated within the week, and an undo makes it a live row again', async () => {
+    await mount('#/loose')
+    await until(() => all('.loose-row').some((r) => r.textContent?.includes('Renew the permit')), 'the overdue row')
+    const row = () => all('.loose-row').find((r) => r.textContent?.includes('Renew the permit'))!
+    expect(row().querySelector('.loose-why')?.textContent).toMatch(/^overdue/)
+    // a date inside the next seven days keeps the bead on the list: it never leaves, so only the undo can say it is live
+    const date = dayFromNow(3)
+    await type(row().querySelector('input[type=date]') as HTMLInputElement, date)
+    await click(button('Set', row()))
+    await until(() => row().hasAttribute('data-settled'), 'the row settled')
+    expect(row().textContent).toContain(`re-dated to ${date}`)
+    await until(() => toasts.get()?.undo != null, 'the undo')
+    await act(async () => {
+      await toasts.runUndo()
+    })
+    await settle()
+    await until(() => !row().hasAttribute('data-settled'), 'the row live again')
+    expect(row().querySelector('.loose-why')?.textContent).toMatch(/^overdue/)
+    expect(() => button('+1w', row())).not.toThrow()
+  })
+
+  for (const action of ['Snooze 4w', 'Close'] as const) {
+    it(`brings a stale row back live after its ${action} is undone`, async () => {
+      await mount('#/loose')
+      await until(() => all('.loose-row').some((r) => r.textContent?.includes('Sweep the attic')), 'the stale row')
+      const row = () => all('.loose-row').find((r) => r.textContent?.includes('Sweep the attic'))!
+      await click(button(action, row()))
+      await until(() => toasts.get()?.undo != null, 'the undo')
+      expect(row().hasAttribute('data-settled')).toBe(true)
+      await act(async () => {
+        await toasts.runUndo()
+      })
+      await until(() => !row().hasAttribute('data-settled'), 'the row live again')
+      expect(() => button('Keep', row())).not.toThrow()
+    })
+  }
+})
