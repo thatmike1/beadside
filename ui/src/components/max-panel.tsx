@@ -47,7 +47,19 @@ export function MaxPanel({
   const backdrop = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const leaving = useRef(false)
+  // the shrink's finish acts only while this panel is still the one on screen: escape or the back
+  // button can restore it mid-shrink, and another lane can be maximized before the shrink ends
+  const alive = useRef(true)
+  const shrink = useRef<Animation[]>([])
   useLayer('max', true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      for (const animation of shrink.current) animation.cancel()
+      shrink.current = []
+    }
+  }, [])
 
   // the page under the panel stays where it was and does not scroll
   useEffect(() => {
@@ -88,26 +100,35 @@ export function MaxPanel({
 
   const restore = () => {
     const el = panel.current
-    if (leaving.current) return
+    if (leaving.current || !alive.current) return
     const motion = effectiveMotion()
     if (!el || motion === 'off') return onRestore()
     leaving.current = true
     for (const animation of el.getAnimations()) animation.finish()
-    backdrop.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: motion === 'calm' ? 140 : 260, easing: 'ease-out', fill: 'forwards' })
+    const done = () => {
+      if (alive.current) onRestore()
+    }
+    const veil = backdrop.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: motion === 'calm' ? 140 : 260, easing: 'ease-out', fill: 'forwards' })
+    if (veil) shrink.current.push(veil)
     if (motion === 'calm') {
-      el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' }).onfinish = onRestore
+      const fade = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' })
+      fade.onfinish = done
+      shrink.current.push(fade)
       return
     }
     const to = sourceInset(which, el)
-    body.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-out', fill: 'forwards' })
-    el.animate(
+    const dim = body.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-out', fill: 'forwards' })
+    if (dim) shrink.current.push(dim)
+    const close = el.animate(
       [
         { clipPath: `inset(0px 0px 0px 0px round ${RADIUS}px)`, opacity: 1 },
         { clipPath: to ?? `inset(24px 24px 24px 24px round ${RADIUS}px)`, opacity: to ? 1 : 0, offset: 0.85 },
         { clipPath: to ?? `inset(24px 24px 24px 24px round ${RADIUS}px)`, opacity: 0 },
       ],
       { duration: 280, easing: EASE, fill: 'forwards' },
-    ).onfinish = onRestore
+    )
+    close.onfinish = done
+    shrink.current.push(close)
   }
 
   return createPortal(

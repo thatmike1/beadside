@@ -102,7 +102,16 @@ export function App() {
   // maximizing pushes a history entry marked as ours, so restoring steps back over it and the
   // back button and the restore button land in the same place
   const maximize = (which: Maxed) => go({ max: which }, { state: { maxFrom: true } })
+  // one restore per maximized entry: escape during the shrink, then the shrink's own finish, must
+  // not step back twice
+  const restoring = useRef<string | null>(null)
+  useEffect(() => {
+    restoring.current = null
+  }, [route.max, route.view])
   function restore() {
+    const at = window.location.hash
+    if (restoring.current === at) return
+    restoring.current = at
     const state = window.history.state as { maxFrom?: boolean } | null
     if (state?.maxFrom) window.history.back()
     else go({ max: null }, { replace: true })
@@ -144,7 +153,8 @@ export function App() {
       aria-current={!searching && route.view === name ? 'page' : undefined}
       onClick={() => {
         setDraft('')
-        go({ view: name, arg: null, q: '' })
+        // the front page tab also lets go of a maximized lane: it names the whole page
+        go({ view: name, arg: null, q: '', max: null })
       }}
     >
       {label}
