@@ -1,5 +1,6 @@
 // search results, open beads and done ones side by side, the matched words marked. each result
-// says where it matched; the arrow keys walk the results from the box and enter opens one, so
+// says where it matched, and the counts above them narrow the results to one place: only the
+// titles, only the comments. the arrow keys walk the results from the box and enter opens one, so
 // typing never has to stop
 import { AlignLeft, Hash, MessageSquare, NotebookPen, Type } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -15,7 +16,11 @@ const rowId = (id: string) => `hit-${id}`
 export function SearchView({ query, model, selected, onOpen }: { query: string; model: Model; selected: string | null; onOpen: (id: string) => void }) {
   const { data, isFetching, error } = useSearch(query)
   const [active, setActive] = useState(-1)
-  const hits = data ? data.hits.filter((hit) => model.byId.has(hit.id)) : []
+  const [only, setOnly] = useState<Field | null>(null)
+  const found = data ? data.hits.filter((hit) => model.byId.has(hit.id)) : []
+  // a field picked for words that no longer match there shows everything again
+  const narrowed = only !== null && found.some((hit) => hit.field === only)
+  const hits = narrowed ? found.filter((hit) => hit.field === only) : found
   const open = hits.filter((hit) => model.byId.get(hit.id)!.status !== 'closed')
   const done = hits.filter((hit) => model.byId.get(hit.id)!.status === 'closed')
   const order = [...open, ...done].map((hit) => hit.id)
@@ -24,6 +29,8 @@ export function SearchView({ query, model, selected, onOpen }: { query: string; 
 
   // new results: nothing is picked until an arrow is pressed
   useEffect(() => setActive(-1), [orderKey])
+  // new words start from every match again
+  useEffect(() => setOnly(null), [query])
 
   // the box keeps focus; the arrows move a highlight through the results
   useEffect(() => {
@@ -92,9 +99,9 @@ export function SearchView({ query, model, selected, onOpen }: { query: string; 
           <>
             <p className="search-count">
               <b>{plural(data.total, 'bead')}</b> {data.total === 1 ? 'mentions' : 'mention'} <q className="search-q">{data.query}</q>
-              {data.total > hits.length ? `, the best ${hits.length} shown` : ''}
+              {data.total > found.length ? `, the best ${found.length} shown` : ''}
             </p>
-            <Where hits={hits} />
+            <Where hits={found} only={narrowed ? only : null} onPick={(field) => setOnly((now) => (now === field ? null : field))} />
             <p className="search-keys">
               <kbd>↑</kbd>
               <kbd>↓</kbd> to move, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to clear
@@ -112,34 +119,69 @@ export function SearchView({ query, model, selected, onOpen }: { query: string; 
   )
 }
 
-const FIELD: Record<SearchHitView['field'], { word: string; many: string; Icon: typeof Type }> = {
+type Field = SearchHitView['field']
+
+const FIELD: Record<Field, { word: string; many: string; Icon: typeof Type }> = {
   title: { word: 'title', many: 'titles', Icon: Type },
   description: { word: 'description', many: 'descriptions', Icon: AlignLeft },
   comment: { word: 'comment', many: 'comments', Icon: MessageSquare },
   notes: { word: 'notes', many: 'notes', Icon: NotebookPen },
   id: { word: 'id', many: 'ids', Icon: Hash },
 }
-const FIELD_ORDER: SearchHitView['field'][] = ['title', 'description', 'comment', 'notes', 'id']
+const FIELD_ORDER: Field[] = ['title', 'description', 'comment', 'notes', 'id']
 
-/** where the results matched, as a row of counts: 6 in titles, 15 in comments */
-function Where({ hits }: { hits: SearchHitView[] }) {
-  const counts = new Map<SearchHitView['field'], number>()
+/**
+ * where the results matched, as a row of counts: 6 in titles, 15 in comments. each count is a
+ * toggle that shows only the results matched there; pressing it again shows them all. a press
+ * leaves the focus in the search box, so the arrows and typing carry on
+ */
+function Where({ hits, only, onPick }: { hits: SearchHitView[]; only: Field | null; onPick: (field: Field) => void }) {
+  const counts = new Map<Field, number>()
   for (const hit of hits) counts.set(hit.field, (counts.get(hit.field) ?? 0) + 1)
   const fields = FIELD_ORDER.filter((f) => counts.get(f))
   if (!fields.length) return null
+  // one place only: nothing to narrow, so the count stays a plain label
+  if (fields.length === 1) {
+    const field = fields[0]!
+    return (
+      <p className="search-where">
+        <span className={`field f-${field}`}>
+          <WhereLabel field={field} n={counts.get(field)!} />
+        </span>
+      </p>
+    )
+  }
   return (
-    <p className="search-where">
-      {fields.map((field) => {
-        const n = counts.get(field)!
-        const { Icon } = FIELD[field]
-        return (
-          <span key={field} className={`field f-${field}`}>
-            <Icon size={13} strokeWidth={2.5} aria-hidden="true" />
-            {n} in {n === 1 ? (field === 'notes' ? 'the notes' : `a ${FIELD[field].word}`) : FIELD[field].many}
-          </span>
-        )
-      })}
-    </p>
+    <div className={`search-where ${only ? 'narrowed' : ''}`} role="group" aria-label="Show only the results matched in">
+      {fields.map((field) => (
+        <button
+          key={field}
+          type="button"
+          className={`field f-${field} where-pick`}
+          aria-pressed={only === field}
+          title={only === field ? 'Show every match again' : `Show only the matches in ${FIELD[field].many}`}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onPick(field)}
+        >
+          <WhereLabel field={field} n={counts.get(field)!} />
+        </button>
+      ))}
+      {only && (
+        <button type="button" className="where-all" onMouseDown={(event) => event.preventDefault()} onClick={() => onPick(only)}>
+          show all {hits.length}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function WhereLabel({ field, n }: { field: Field; n: number }) {
+  const { Icon } = FIELD[field]
+  return (
+    <>
+      <Icon size={13} strokeWidth={2.5} aria-hidden="true" />
+      {n} in {n === 1 ? (field === 'notes' ? 'the notes' : `a ${FIELD[field].word}`) : FIELD[field].many}
+    </>
   )
 }
 

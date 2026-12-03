@@ -159,20 +159,68 @@
   padding: 3px 10px 4px;
 }
 .field.f-title {
-  color: var(--reply);
-  background: var(--reply-fill);
+  --fc: var(--reply);
+  --fb: var(--reply-fill);
 }
 .field.f-description {
-  color: var(--try);
-  background: var(--try-fill);
+  --fc: var(--try);
+  --fb: var(--try-fill);
 }
 .field.f-comment {
-  color: var(--quick);
-  background: var(--quick-fill);
+  --fc: var(--quick);
+  --fb: var(--quick-fill);
 }
 .field.f-notes {
-  color: var(--talk);
-  background: var(--talk-fill);
+  --fc: var(--talk);
+  --fb: var(--talk-fill);
+}
+.field:is(.f-title, .f-description, .f-comment, .f-notes) {
+  color: var(--fc);
+  background: var(--fb);
+}
+
+/* the counts above the results narrow them to one place. off they are the same quiet chips as
+   on a result; the one that is on fills with its colour, and the others step back */
+.where-pick {
+  --fc: var(--ink-2);
+  --fb: var(--empty-fill);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+.where-pick[aria-pressed='true'] {
+  color: #fff;
+  background: var(--fc);
+}
+.search-where.narrowed .where-pick[aria-pressed='false'] {
+  opacity: 0.55;
+}
+@media (hover: hover) and (pointer: fine) {
+  .where-pick[aria-pressed='false']:hover {
+    opacity: 1;
+    background: color-mix(in oklch, var(--fc) 22%, var(--fb));
+  }
+}
+.where-pick:focus-visible {
+  outline: 2px solid var(--fc);
+  outline-offset: 2px;
+}
+.where-all {
+  align-self: center;
+  padding: 2px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .where-all:hover {
+    color: var(--ink);
+  }
 }
 .excerpt .field {
   margin-right: 4px;
