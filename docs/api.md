@@ -210,13 +210,13 @@ The board's own reads (`/api/board`, `/api/beads/:id`) answer `BoardPayload` and
 | GET | `/api/tries` | | `{ label: string, key: string, tries: TryEntry[] }`: every bead that is not closed or deferred (status `deferred`, or `defer_until` still ahead; a snooze past its date counts as awake) and carries `tryIt.label`, sorted by `try.app` (none last), then title. 404 without a `tryIt` block |
 | GET | `/api/tries/:id/image/:n` | | the bytes of the `n`-th `image` item (counting images only) in the bead's kit, when its `src` is an absolute local path ending in png, jpg, jpeg, gif, webp, avif or svg and the bead still carries the label; 404 otherwise. Served with `content-security-policy: default-src 'none'`. A web `src` is used by the page directly |
 | POST | `/api/issues/:id/try/verdict` | `{ verdict: 'works' \| 'broken' \| 'cant', note?: string }` | `IssueDetail & { verdict: TryLast }`; see Try verdicts. 400 for an unknown verdict or a `broken`/`cant` with no note, 409 when the bead no longer carries `tryIt.label` (already settled) or is closed (except finishing a `works`, see Try verdicts), 404 without a `tryIt` block, 502 with `{ error, commented: true }` when the verdict comment landed but a later step failed |
-| POST | `/api/issues/:id/comment` | `{ text: string, clear?: boolean }` | `IssueDetail` |
+| POST | `/api/issues/:id/comment` | `{ text: string, clear?: boolean }` | `IssueDetail`, with `waits`: why the bead waits now, read the way the board reads it (the board lays it over the bead at once) |
 | POST | `/api/issues/:id/ask/answer` | `{ text: string, via?: 'beadside' \| 'hub', clear?: boolean, raised?: string }` | `IssueDetail`; answers the stored question. 409 when the bead has none, 404 without an `asks` block, 412 when `raised` (the day the page showed the question) is older than the question's `last_raised`. A retry finds the human's identical note from the last 15 minutes and finishes the labels and question stamp without adding another comment |
-| POST | `/api/issues/:id/status` | `{ status: Status, reason?: string, until?: string }` | `{ issue }` |
+| POST | `/api/issues/:id/status` | `{ status: Status, reason?: string, until?: string, assignee?: string \| null }` | `{ issue, waits }` (`waits` as for a comment); `assignee`, when given, is the holder the bead ends with (`null` for none): the board's undo of a close sends the holder the close dropped. A close bd refuses (open children, an open blocker, a pin) answers 409 with a sentence saying what stops it and what to do, never bd's `--force` hint |
 | POST | `/api/issues/:id/priority` | `{ priority: number }` | `{ issue }` |
-| POST | `/api/issues/:id/labels` | `{ add?: string[], remove?: string[] }` | `{ issue }` |
+| POST | `/api/issues/:id/labels` | `{ add?: string[], remove?: string[] }` | `{ issue, waits }`; `waits` as for a comment |
 | POST | `/api/issues/:id/keep` | `{}` | `{ issue }`; a stale bead stays as it is and leaves the stale filter |
-| POST | `/api/issues/:id/due` | `{ due: string }` | `{ issue }`; `due` is anything bd's `--due` reads: `+1w`, `next monday`, `2026-10-20`, an ISO timestamp |
+| POST | `/api/issues/:id/due` | `{ due: string \| null }` | `{ issue }`; `due` is anything bd's `--due` reads: `+1w`, `next monday`, `2026-10-20`, an ISO timestamp. `null` or an empty string takes the date off |
 | POST | `/api/issues/:id/seen` | `{ at: string }` | `{ id, at }`; marks the bead's answer seen. `at` is the answer's own time, an ISO timestamp: `agent_reply.at`, or on a closed bead the later of that and `closed_at` |
 | POST | `/api/stale-picks` | `{ day: string, ids: string[] }` | `InboxState`; stores this device's picks for `day` (at most 10 ids) and answers with the picks that hold, another device's when it drew first |
 | POST | `/api/issues` | `{ title: string, labels?: string[] }` | `{ issue }` quick capture via `bd q` |
@@ -228,7 +228,7 @@ With the beads events journal on (`bd config set events-journal true`, bd 1.3.0 
 
 The journal does not see rows that arrive by `bd dolt pull` or `bd sync`, so a live server also reconciles every 30 seconds: it re-exports only when the store's files moved since the last export, and sends `changed` only when the export differs from the last one it announced.
 
-With the journal off, a bd without it, or a follower that keeps exiting, `state` reports `live: false`, lists re-export on every read, and the UI polls every 20 seconds as before.
+With the journal off, a bd without it, or a follower that keeps exiting, `state` reports `live: false`, lists re-export on every read, and the UI polls every 30 seconds.
 
 ## Server behaviour per write
 

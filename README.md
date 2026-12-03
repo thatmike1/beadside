@@ -268,7 +268,7 @@ With beads 1.3.0 or newer, turn on the events journal in the beads repo and rest
 bd config set events-journal true
 ```
 
-The board then follows the journal and refreshes open tabs within a few seconds of any `bd` write, from an agent or a terminal. Changes pulled in by `bd dolt pull` or `bd sync` never reach the journal, so they show up within 30 seconds instead. An idle board runs no `bd` at all: it watches the store's files and reads the journal only after a write. Without the journal the board polls every 20 seconds, and its log says why.
+The board then follows the journal and refreshes open tabs within a few seconds of any `bd` write, from an agent or a terminal. Changes pulled in by `bd dolt pull` or `bd sync` never reach the journal, so they show up within 30 seconds instead. An idle board runs no `bd` at all: it watches the store's files and reads the journal only after a write. Without the journal the board polls every 30 seconds, and its log says why.
 
 ## run as a service
 
@@ -367,4 +367,4 @@ pnpm run e2e              # every write against a fresh bd store under ~/.cache/
 
 ## settings
 
-The sliders button at the end of the masthead opens per-browser settings (localStorage `beadside.settings`): grain on the paper, an optional colour behind the page and its strength, and how much moves (Full, Calm, Off; a system asking for reduced motion turns Full into Calm).
+The sliders button at the end of the masthead opens per-browser settings (localStorage `beadside.settings`): grain on the paper, an optional colour behind the page and its strength, whether the front page shows how long things have waited beside its headline (Show, Hide), and how much moves (Full, Calm, Off; a system asking for reduced motion turns Full into Calm).

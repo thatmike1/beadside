@@ -4,13 +4,15 @@ This branch replaces master's inbox-and-index layout with a front page built aro
 
 ## What is on screen
 
-- **Front page.** A sentence that counts what waits on you, with a chart beside it on a wide screen: every waiting bead as one tile in its lane's colour, piled by how long it has waited (days this week, weeks before it, today on the right). Then three lanes: **Decide** (calls only you can make, open asks and quick jobs), **Replies** (an agent answered your note) and **Talk first** (the waiting labels that open with a conversation). Beside them, one column switches between **Strands**, every open bead drawn as one thread per home and grouped by lane, and **What moved**, the week's activity by day. Any lane or the column can be maximized to fill the window. The lane's columns and text size then grow to use the room.
+- **Front page.** A sentence that counts what waits on you, with a chart beside it on a wide screen: every waiting bead as one tile in its lane's colour, piled by how long it has waited (days this week, weeks before it, today on the right). A wait is dated by something no edit moves: the comment that asked, the reply, the ship date; a bead with none of those is dated by the day it was filed, and the chart says filed. Then three lanes: **Decide** (calls only you can make, open asks and quick jobs), **Replies** (an agent answered your note) and **Talk first** (the waiting labels that open with a conversation). Beside them, one column switches between **Strands**, every open bead drawn as one thread per home and grouped by lane, and **What moved**, the week's activity by day. Any lane or the column can be maximized to fill the window. The lane's columns and text size then grow to use the room.
 - **Reader.** It opens beside whatever you are looking at, in this order: latest update, what it is, pictures, asks, the note box, earlier updates. Manage (status, priority, due, labels) sits in its side column.
 - **Ready to try** (`#/try`, the green mark in the masthead): one check at a time with Works, Still broken, Couldn't check and Skip. Keys `1` `2` `3` `s` `j` `k`.
 - **Thoughts**: open thoughts in two columns, what you wrote or dictated, and what an agent filed.
 - **Pictures**: every picture the beads point at, newest first.
 - **Loose ends** (linked under the statement): what is due this week and the day's three stale beads, each settled in one click (re-date, keep, snooze 4w, close).
 - **Search**: start typing anywhere. `/` focuses the box and `Esc` clears it.
+- **Keys**: `Esc` closes the topmost thing only, in one order: the lightbox, the settings panel, the reader, the search words, a maximized panel. A view's own keys stay quiet while any of those sits over it.
+- **Old links**: `#<short id>` and `#<full id>`, the forms master writes, open the bead in the reader.
 
 Every write shows a toast, with undo where an inverse exists. It refreshes the board, which a live stream also keeps current when the beads store has the events journal on.
 
@@ -29,6 +31,7 @@ Add `--read-only` to show a real backlog safely: every write is refused before `
 The sliders button at the end of the masthead opens per-browser settings, stored under the localStorage key `beadside.settings`:
 
 - **Paper**: grain (0 to 100), an optional colour field behind the page (peach, lime, cobalt, overprint) and its strength.
+- **Front page**: how long things have waited, the chart beside the headline: Show or Hide. It shows only where the headline leaves it room to read.
 - **Motion**: Full, Calm (fades only, nothing travels) or Off. When the system asks for reduced motion, Full acts as Calm.
 
 ## Config added this round
