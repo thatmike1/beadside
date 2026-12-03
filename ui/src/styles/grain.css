@@ -1,7 +1,9 @@
-/* the paper: grain over every surface and, when chosen, a soft field of colour behind the page.
+/* the paper: grain on the page behind the content and, when chosen, a soft field of colour.
    both are fixed layers under the content, drawn once and never repainted while scrolling. the
    grain is noise pushed to black and white specks whose alpha grows away from the middle grey,
-   so it adds texture without darkening the paper. its strength is --grain-o, set from settings */
+   so it adds texture without darkening the paper. its strength is --grain-o, set from settings.
+   only the page and the masthead over it carry grain: a surface with text on it (a lane, the
+   maximized panel) stays clean, since specks behind small type read as a faulty screen */
 
 :root {
   --gutter: round(clamp(18px, 2.2vw, 56px), 1px);
@@ -9,6 +11,12 @@
   --gradient-o: 0.6;
   --grain-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g' x='0' y='0' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='3 0 0 0 -1 3 0 0 0 -1 3 0 0 0 -1 3 0 0 0 -1'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='discrete' tableValues='0 1'/%3E%3CfeFuncG type='discrete' tableValues='0 1'/%3E%3CfeFuncB type='discrete' tableValues='0 1'/%3E%3CfeFuncA type='table' tableValues='1 0.15 0 0.15 1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23g)'/%3E%3C/svg%3E");
   --field: none;
+}
+
+/* the softer texture: fewer specks at full strength and a slightly coarser noise, closer to paper
+   than to static. the fine one above stays as a choice in settings */
+:root[data-grain='soft'] {
+  --grain-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g' x='0' y='0' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1.5 0 0 0 -0.25 1.5 0 0 0 -0.25 1.5 0 0 0 -0.25 1.5 0 0 0 -0.25'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='discrete' tableValues='0 1'/%3E%3CfeFuncG type='discrete' tableValues='0 1'/%3E%3CfeFuncB type='discrete' tableValues='0 1'/%3E%3CfeFuncA type='table' tableValues='1 0.3 0 0.3 1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23g)'/%3E%3C/svg%3E");
 }
 
 /* the colour fields, named after looks from his own pages */
@@ -83,7 +91,8 @@ body::after {
   border-bottom-color: rgba(30, 32, 35, 0.05);
 }
 
-/* coloured surfaces carry their own grain, so the paper reads as one stock */
+/* these once carried their own grain layer; they keep the stacking it gave them, so nothing
+   inside one can rise over the masthead */
 .lane,
 .max-panel,
 .max-head {
@@ -91,16 +100,4 @@ body::after {
 }
 .lane {
   position: relative;
-}
-.lane::before,
-.max-panel::before,
-.max-head::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--grain-img);
-  opacity: var(--grain-o);
 }

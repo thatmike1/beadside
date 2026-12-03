@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { DEFAULTS, SETTINGS_PANEL, sanitize } from './settings'
+import { applySettings, DEFAULTS, SETTINGS_PANEL, sanitize } from './settings'
 
 describe('stored settings', () => {
   it('fall back to the defaults when nothing is stored', () => {
@@ -23,5 +24,19 @@ describe('stored settings', () => {
 
   it('start with the colour behind the page off', () => {
     expect(DEFAULTS.gradient).toBe('off')
+  })
+
+  it('start with the soft grain and write the chosen texture where css reads it', () => {
+    expect(DEFAULTS.grainTexture).toBe('soft')
+    const dataset: Record<string, string> = {}
+    const root = { dataset, style: { setProperty: () => {} } } as unknown as HTMLElement
+    applySettings({ ...DEFAULTS, grainTexture: 'fine' }, root)
+    expect(dataset['grain']).toBe('fine')
+  })
+
+  it('draw grain on the page and the masthead only, never on a surface with text on it', () => {
+    const css = readFileSync(new URL('./styles/grain.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const carriers = [...css.matchAll(/([^{}]+)\{[^{}]*var\(--grain-img\)[^{}]*\}/g)].flatMap((rule) => rule[1]!.split(',').map((s) => s.trim()))
+    expect(carriers.sort()).toEqual(['.masthead::after', 'body::after'])
   })
 })

@@ -12,6 +12,8 @@ export type Motion = MotionChoice
 export interface Settings {
   /** grain on the paper, 0 to 100 */
   grain: number
+  /** soft: closer to paper. fine: sharp single specks */
+  grainTexture: 'soft' | 'fine'
   /** a soft colour field behind the page, off by default */
   gradient: GradientId
   /** how strong that field is, 0 to 100 */
@@ -24,6 +26,7 @@ export interface Settings {
 
 export const DEFAULTS: Settings = {
   grain: 45,
+  grainTexture: 'soft',
   gradient: 'off',
   gradientStrength: 60,
   motion: 'full',
@@ -84,6 +87,15 @@ export const SETTINGS_PANEL: PanelSection[] = [
     title: 'Paper',
     controls: [
       { kind: 'range', key: 'grain', label: 'Grain', min: 0, max: 100, step: 1, format: (v) => (v === 0 ? 'none' : `${v}`) },
+      {
+        kind: 'choice',
+        key: 'grainTexture',
+        label: 'Grain texture',
+        options: [
+          { value: 'soft', label: 'Soft' },
+          { value: 'fine', label: 'Fine' },
+        ],
+      },
       {
         kind: 'choice',
         key: 'gradient',
@@ -226,6 +238,7 @@ export function useMotion(): Motion {
 export function applySettings(settings: Settings, root: HTMLElement = document.documentElement) {
   root.style.setProperty('--grain-o', (settings.grain / 100) * 0.22 + '')
   root.style.setProperty('--gradient-o', String(settings.gradientStrength / 100))
+  root.dataset.grain = settings.grainTexture
   root.dataset.gradient = settings.gradient
   root.dataset.motion = effectiveMotion(settings)
 }
