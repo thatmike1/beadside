@@ -246,10 +246,13 @@ export function answerAsk(id: string, text: string, clear?: boolean): Promise<un
   return post(`${bead(id)}/ask/answer`, clear === undefined ? { text } : { text, clear })
 }
 
-/** works closes the bead; broken hands it back to agents; cant keeps it ready to try. broken and cant need a note */
-export async function sendVerdict(id: string, verdict: Verdict, note?: string): Promise<VerdictMark> {
-  const body = await post<{ verdict: VerdictMark }>(`${bead(id)}/try/verdict`, note ? { verdict, note } : { verdict })
-  return body.verdict
+/**
+ * works closes the bead; broken hands it back to agents; cant keeps it ready to try. broken and
+ * cant need a note. the whole answer comes back: the mark, and the bead's fresh detail with why it
+ * waits now (`waits`) and its thread (`views`), which the writes lay over the screen at once
+ */
+export function sendVerdict(id: string, verdict: Verdict, note?: string): Promise<{ verdict: VerdictMark; [fresh: string]: unknown }> {
+  return post(`${bead(id)}/try/verdict`, note ? { verdict, note } : { verdict })
 }
 
 /** close (with a reason), defer (until a date bd reads: +4w, next monday), reopen, or any status */

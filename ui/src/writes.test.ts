@@ -58,9 +58,29 @@ function fakeServer() {
       const views = [{ id: 'c9', who: 'you', name: 'You', at: '2026-12-02T10:00:00Z', headline: body.text, rest: '', text: body.text }]
       return Response.json({ issue: { id: 'demo-a' }, comments: [], views, waits: { id: 'demo-a', status: 'open', labels, wait: body.clear ? null : 'decide', question: null } })
     }
+    // a verdict answers with the bead's fresh detail and the mark, as the server does
+    if (path.endsWith('/try/verdict')) {
+      const works = body.verdict === 'works'
+      const views = [{ id: 'c8', who: 'you', name: 'You', at: '2026-12-02T10:00:00Z', headline: `Tried it: ${body.verdict}`, rest: '', text: '' }]
+      return Response.json({
+        issue: { id: 'demo-a', status: works ? 'closed' : 'open', priority: 2, labels: ['garden'] },
+        comments: [],
+        views,
+        waits: { id: 'demo-a', status: works ? 'closed' : 'open', labels: ['garden'], wait: null, readyToTry: body.verdict === 'cant', question: null },
+        verdict: { result: body.verdict, at: '2026-12-02T10:00:00Z' },
+      })
+    }
+    // a status change answers with the issue as bd stored it: a snooze's date is bd's, not the board's guess
+    if (path.endsWith('/status')) {
+      const defer = body.status === 'deferred' ? (body.until?.startsWith('+') ? STORED_DEFER : body.until) : undefined
+      return Response.json({ issue: { id: 'demo-a', status: body.status, priority: 2, labels: [], ...(defer ? { defer_until: defer } : {}) } })
+    }
     return Response.json({ issue: { id: 'demo-a', status: 'open', priority: 2, labels: [] } })
   })
 }
+
+/** where the fake bd puts a relative snooze: a whole date, never what the browser guessed */
+const STORED_DEFER = '2027-01-01T09:00:00Z'
 
 const ref: BeadRef = { id: 'demo-a', short: 'a', status: 'open', priority: 2, labels: ['garden', 'needs-human'], due: '2026-12-10T00:00:00Z' }
 
@@ -243,9 +263,19 @@ describe('writes', () => {
   })
 
   it('patches a snooze as not waiting and a pin as still waiting, as the server reads them', async () => {
-    await writes.snooze(ref)
+    // the guess shows while the write is on its way
+    const held = opening()
+    gate = held.promise
+    const snoozing = writes.snooze(ref)
+    await tick()
+    await tick()
     expect(cached()).toMatchObject({ status: 'deferred', wait: null, snoozed: true })
     expect(Date.parse(cached().defer!)).toBeGreaterThan(Date.now() + 27 * 86_400_000)
+    gate = null
+    held.open()
+    await snoozing
+    // and bd's own date once it answers
+    expect(cached().defer).toBe(STORED_DEFER)
     queryClient.setQueryData<BoardPayload>(keys.board, (board) => ({ ...board!, beads: [{ ...cached(), status: 'open', wait: 'decide', snoozed: false, defer: null }] }))
     await writes.status(ref, 'pinned')
     expect(cached()).toMatchObject({ status: 'pinned', wait: 'decide' })
@@ -313,6 +343,39 @@ describe('writes', () => {
     await writes.note(ref, 'paint it green')
     const detail = queryClient.getQueryData<{ comments: { headline: string }[] }>(keys.bead('demo-a'))!
     expect(detail.comments.at(-1)?.headline).toBe('paint it green')
+  })
+
+  it('undoes a reopen of a four-week snooze back to the date bd stored, not the guess', async () => {
+    await writes.snooze(ref)
+    // the answer replaced the guess with what bd stored
+    expect(cached().defer).toBe(STORED_DEFER)
+    await writes.reopen(cached())
+    await toasts.runUndo()
+    expect(sent.at(-1)?.body).toEqual({ status: 'deferred', until: STORED_DEFER })
+    expect(cached()).toMatchObject({ status: 'deferred', defer: STORED_DEFER })
+  })
+
+  it('undoes a reopen by closing with the reason the bead had', async () => {
+    await writes.reopen({ ...ref, status: 'closed', closeReason: 'the fence is painted' })
+    await toasts.runUndo()
+    expect(sent.at(-1)?.body).toEqual({ status: 'closed', reason: 'the fence is painted' })
+  })
+
+  it('lays a saved verdict’s answer over the board and the bead before its toast speaks', async () => {
+    queryClient.setQueryData<BoardPayload>(keys.board, (b) => b && { ...b, beads: [{ ...b.beads[0]!, status: 'open', readyToTry: true, labels: ['garden', 'try-it'] }] })
+    queryClient.setQueryData(keys.bead('demo-a'), { summary: { ...cached() }, comments: [] })
+    const detail = () => queryClient.getQueryData<{ summary: BeadSummary; comments: { headline: string }[] }>(keys.bead('demo-a'))!
+    const seen: { board: string; bead: string; ready: boolean; latest: string | undefined }[] = []
+    const stop = toasts.subscribe(() => {
+      if (toasts.get()?.message.includes('works, closed')) {
+        seen.push({ board: cached().status, bead: detail().summary.status, ready: cached().readyToTry, latest: detail().comments.at(-1)?.headline })
+      }
+    })
+    const result = await writes.verdict({ id: 'demo-a', short: 'a', title: 'Open the gate' }, 'works')
+    stop()
+    expect(result.saved).toBe(true)
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every((s) => s.board === 'closed' && s.bead === 'closed' && !s.ready && s.latest === 'Tried it: works')).toBe(true)
   })
 
   it('names the check in the toast of a verdict that saved, as a failure does', async () => {

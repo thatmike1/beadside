@@ -83,7 +83,8 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
                       setSnoozing(!snoozing)
                       setClosing(false)
                     } else if (verb === 'pin') void writes.status(bead, 'pinned')
-                    else void writes.status(bead, 'open')
+                    // a reopen's undo closes it again with the reason it had
+                    else void writes.status({ ...bead, closeReason: detail.closeReason }, 'open')
                   }}
                 >
                   {VERB_LABEL[verb]}

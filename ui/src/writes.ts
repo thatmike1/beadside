@@ -30,7 +30,10 @@ export interface WriteResult {
  * status, the snooze date and why it waited, all of it
  */
 export type BeadRef = Pick<BeadSummary, 'id' | 'short' | 'status' | 'priority' | 'labels' | 'due'> &
-  Partial<Pick<BeadSummary, 'defer' | 'wait' | 'snoozed' | 'readyToTry' | 'assignee'>>
+  Partial<Pick<BeadSummary, 'defer' | 'wait' | 'snoozed' | 'readyToTry' | 'assignee'>> & {
+    /** a closed bead's reason, so undoing a reopen closes it with the same words */
+    closeReason?: string | null
+  }
 
 /** how long a snooze lasts unless a view says otherwise; bd reads it */
 export const SNOOZE_UNTIL = '+4w'
@@ -85,8 +88,12 @@ export function patchBead(id: string, change: Partial<BeadSummary>): void {
  */
 export function landed(id: string | null, answer: unknown): void {
   if (!id || !answer || typeof answer !== 'object') return
-  const { waits, views, issue } = answer as { waits?: WaitFields | null; views?: CommentView[]; issue?: { id?: string } }
+  const { waits, views, issue } = answer as { waits?: WaitFields | null; views?: CommentView[]; issue?: { id?: string; status?: unknown; defer_until?: unknown } }
   if (waits && typeof waits === 'object' && waits.id === id) patchBead(id, waits)
+  // the snooze date bd stored, not the board's guess, so an undo puts back the date the store had
+  if (issue?.id === id && typeof issue.status === 'string') {
+    patchBead(id, { defer: typeof issue.defer_until === 'string' && issue.defer_until ? issue.defer_until : null })
+  }
   // a note's answer carries the thread as the reader shows it: the note leads the bead at once
   if (Array.isArray(views) && issue?.id === id) {
     queryClient.setQueryData<BeadDetail>(keys.bead(id), (detail) => (detail ? { ...detail, comments: views } : detail))
@@ -293,7 +300,11 @@ export function statusInverse(id: string, before: BeadRef): Inverse {
     ...(before.assignee !== undefined ? { assignee: before.assignee } : {}),
   }
   // the holder goes back too: a close from the board drops another actor's claim first
-  const extra = { ...(until ? { until } : {}), ...(before.assignee !== undefined ? { assignee: before.assignee } : {}) }
+  const extra = {
+    ...(until ? { until } : {}),
+    ...(back === 'closed' && before.closeReason ? { reason: before.closeReason } : {}),
+    ...(before.assignee !== undefined ? { assignee: before.assignee } : {}),
+  }
   return { call: () => api.setStatus(id, back, extra), optimistic }
 }
 
