@@ -67,6 +67,7 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
             ? await writes.snooze(bead)
             : await writes.close(bead, STALE_CLOSE_REASON)
     setDone((d) => ({ ...d, [bead.id]: { action, result, before } }))
+    return result
   }
 
   const settled = (id: string) => {
@@ -165,7 +166,7 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
                   <button type="button" className="press mini" disabled={readOnly} onClick={() => void act(bead, { kind: 'redate', due: '+2w' })} title="due two weeks from now">
                     +2w
                   </button>
-                  <DatePick label={`new due date for ${bead.title}`} action="Set" disabled={readOnly} onPick={(date) => void act(bead, { kind: 'redate', due: date })} />
+                  <DatePick label={`new due date for ${bead.title}`} action="Set" draft={`due:${bead.id}`} disabled={readOnly} onPick={(date) => act(bead, { kind: 'redate', due: date })} />
                 </LooseRow>
               )
             })}

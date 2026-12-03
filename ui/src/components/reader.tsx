@@ -4,7 +4,7 @@
 // (status, priority, labels, due, keep) sits apart in the side column under Manage, so the
 // reading order stays as it is
 import { ChevronDown } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { pictureUrl, useDetail, useSession } from '../api'
 import { writes, type WriteResult } from '../writes'
 import type { BeadDetail, BeadSummary, CommentView, LinkView, NoteReadView } from '../board-types'
@@ -55,6 +55,34 @@ export function useDraft(key: string): [string, (next: string | ((now: string) =
     for (const listener of draftListeners) listener()
   }
   return [text, set]
+}
+
+/** drops a draft from outside its box: a write that answered after its bead was left clears it there */
+export function dropDraft(key: string) {
+  if (!drafts.delete(key)) return
+  for (const listener of draftListeners) listener()
+}
+
+/** a set of ids kept as a draft, such as the steps ticked on a check; stored as a json list */
+export function useDraftSet(key: string): [Set<string>, (next: (now: Set<string>) => Set<string>) => void] {
+  const [text, setText] = useDraft(key)
+  const items = useMemo(() => readSet(text), [text])
+  const set = (next: (now: Set<string>) => Set<string>) =>
+    setText((now) => {
+      const out = next(readSet(now))
+      return out.size ? JSON.stringify([...out]) : ''
+    })
+  return [items, set]
+}
+
+const readSet = (text: string): Set<string> => {
+  if (!text) return new Set()
+  try {
+    const list: unknown = JSON.parse(text)
+    return new Set(Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string') : [])
+  } catch {
+    return new Set()
+  }
 }
 
 export function Reader({
@@ -657,6 +685,7 @@ function TryBlock({ detail, shown, readOnly }: { detail: BeadDetail; shown: Bead
     if (outcome.saved) {
       setNote('')
       setAsking(null)
+      dropDraft(`try-ticks:${detail.summary.id}`)
       if (step.verdict !== 'cant') setSettled(step.verdict)
     }
   }

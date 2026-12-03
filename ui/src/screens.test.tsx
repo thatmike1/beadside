@@ -423,6 +423,33 @@ describe('the run-through', () => {
   })
 })
 
+describe('the run-through ticks', () => {
+  it('keeps the steps ticked on a check after another check is looked at', async () => {
+    for (const id of ['demo-t', 'demo-u']) {
+      const kit = store.extra.get(id)!.tryKit!
+      const steps = [
+        { id: 's1', title: 'Wait for dusk', note: null },
+        { id: 's2', title: 'Flip the switch', note: null },
+      ]
+      store.extra.set(id, { tryKit: { ...kit, steps } })
+    }
+    await mount('#/try')
+    await until(() => all('.run-steps input[type=checkbox]').length === 2, 'the steps of the first check')
+    const first = text('.run-title')
+    const boxes = () => all('.run-steps input[type=checkbox]') as HTMLInputElement[]
+    await click(boxes()[1]!)
+    expect(boxes().map((b) => b.checked)).toEqual([false, true])
+
+    await click(all('.run-item').find((r) => !r.classList.contains('on'))!)
+    await until(() => text('.run-title') !== first && boxes().length === 2, 'the other check')
+    expect(boxes().map((b) => b.checked)).toEqual([false, false])
+
+    await click(all('.run-item').find((r) => !r.classList.contains('on'))!)
+    await until(() => text('.run-title') === first && boxes().length === 2, 'the first check again')
+    expect(boxes().map((b) => b.checked)).toEqual([false, true])
+  })
+})
+
 /** a local date `days` from today, as the date input gives it */
 const dayFromNow = (days: number) => {
   const d = new Date(Date.now() + days * DAY)
@@ -466,4 +493,93 @@ describe('loose ends', () => {
       expect(() => button('Keep', row())).not.toThrow()
     })
   }
+})
+
+describe('manage drafts', () => {
+  const field = (label: string) => one(`.manage input[aria-label="${label}"]`) as HTMLInputElement
+  const manageButton = (label: string | RegExp) => button(label, one('.manage'))
+  async function open(id: string, title: string) {
+    await go(`#/?b=${id}`)
+    await until(() => text('.reader-title').startsWith(title) && !!host.querySelector('.manage'), `${title} in the reader`)
+  }
+
+  it('keeps a close reason typed and not sent, with its panel open, after another bead', async () => {
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await click(manageButton('Close…'))
+    await type(field('close reason'), 'the gate is new')
+    await open('demo-c', 'Order the seeds')
+    expect(host.querySelector('.manage input[aria-label="close reason"]')).toBeNull()
+    await open('demo-b', 'Fix the gate')
+    expect(field('close reason').value).toBe('the gate is new')
+
+    // sent: the reason leaves with the close and is no draft any more
+    await click(manageButton('Close it'))
+    await until(() => sent.some((w) => w.path.endsWith('/demo-b/status')), 'the close')
+    expect(sent.find((w) => w.path.endsWith('/demo-b/status'))!.body).toMatchObject({ status: 'closed', reason: 'the gate is new' })
+    await until(() => toasts.get()?.message === 'demo-b closed', 'the toast')
+    await act(async () => update('demo-b', { status: 'open' }))
+    await open('demo-c', 'Order the seeds')
+    await open('demo-b', 'Fix the gate')
+    expect(host.querySelector('.manage input[aria-label="close reason"]')).toBeNull()
+  })
+
+  it('keeps a close reason whose close did not save, after another bead', async () => {
+    failing.add('/api/issues/demo-b/status')
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await click(manageButton('Close…'))
+    await type(field('close reason'), 'the gate is new')
+    await click(manageButton('Close it'))
+    await until(() => toasts.get()?.tone === 'error', 'the failure')
+    await open('demo-c', 'Order the seeds')
+    await open('demo-b', 'Fix the gate')
+    expect(field('close reason').value).toBe('the gate is new')
+  })
+
+  it('keeps a label typed and not added after another bead, and drops it once added', async () => {
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await type(field('add a label'), 'garden')
+    await open('demo-c', 'Order the seeds')
+    expect(field('add a label').value).toBe('')
+    await open('demo-b', 'Fix the gate')
+    expect(field('add a label').value).toBe('garden')
+
+    await click(manageButton('Add'))
+    await until(() => sent.some((w) => w.path.endsWith('/demo-b/labels')), 'the label sent')
+    expect(field('add a label').value).toBe('')
+    await open('demo-c', 'Order the seeds')
+    await open('demo-b', 'Fix the gate')
+    expect(field('add a label').value).toBe('')
+  })
+
+  it('keeps a due date filled in and not set after another bead, and drops it once set', async () => {
+    const date = dayFromNow(10)
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await type(field('due on'), date)
+    await open('demo-c', 'Order the seeds')
+    expect(field('due on').value).toBe('')
+    await open('demo-b', 'Fix the gate')
+    expect(field('due on').value).toBe(date)
+
+    await click(manageButton('Set'))
+    await until(() => sent.some((w) => w.path.endsWith('/demo-b/due')), 'the date sent')
+    expect(sent.find((w) => w.path.endsWith('/demo-b/due'))!.body).toEqual({ due: date })
+    await open('demo-c', 'Order the seeds')
+    await open('demo-b', 'Fix the gate')
+    expect(field('due on').value).toBe('')
+  })
+
+  it('puts a due date back when the write does not save', async () => {
+    const date = dayFromNow(10)
+    failing.add('/api/issues/demo-b/due')
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await type(field('due on'), date)
+    await click(manageButton('Set'))
+    await until(() => toasts.get()?.tone === 'error', 'the failure')
+    expect(field('due on').value).toBe(date)
+  })
 })

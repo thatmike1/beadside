@@ -7,7 +7,7 @@ import { pictureUrl, prefetchDetail, useDetail } from '../api'
 import { writes, type WriteResult } from '../writes'
 import type { BeadSummary } from '../board-types'
 import { useLightbox } from '../components/lightbox'
-import { useDraft, VerdictNote } from '../components/reader'
+import { dropDraft, useDraft, useDraftSet, VerdictNote } from '../components/reader'
 import { KitList, shippedText, TryFacts } from '../components/try-kit'
 import { ago, plural } from '../format'
 import { useHeldList } from '../held-list'
@@ -117,6 +117,8 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
     // the toast names the check as its card does
     const result = await writes.verdict({ ...bead, title: bead.tryTitle || bead.title }, step.verdict, step.note)
     setInFlight(({ [bead.id]: _, ...rest }) => rest)
+    // a verdict that saved is the end of this try: its ticks go. a failed one keeps them for another go
+    if (result.saved) dropDraft(`try-ticks:${bead.id}`)
     if (!result.saved) {
       clearTimeout(moving)
       const back = step.verdict === 'works' ? null : step.verdict
@@ -275,7 +277,8 @@ function TryOne({
 }) {
   const { data, isLoading } = useDetail(bead.id)
   const lightbox = useLightbox()
-  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  // the steps ticked so far are kept per check beside the drafts: another check and back finds them
+  const [ticked, setTicked] = useDraftSet(`try-ticks:${bead.id}`)
   const home = model.homeOf(bead.id)
   const mark = model.markOf(bead.id)
   const kit = data?.tryKit
