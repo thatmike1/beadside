@@ -7,7 +7,7 @@ import { ChevronDown } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { pictureUrl, useDetail, useSession } from '../api'
 import { writes, type WriteResult } from '../writes'
-import type { BeadDetail, CommentView, LinkView, NoteReadView } from '../board-types'
+import type { BeadDetail, BeadSummary, CommentView, LinkView, NoteReadView } from '../board-types'
 import { ago, fullDate, plural } from '../format'
 import { WAIT_COPY, type Model } from '../model'
 import { HomeIcon } from '../home-mark'
@@ -71,11 +71,32 @@ export function Reader({
             <DoneStamp id={id} closed={summary.status === 'closed'} />
           </h1>
         )}
-        {isLoading && !data && <p className="quiet">Reading the bead…</p>}
+        {isLoading && !data && <ReaderPreview summary={summary} />}
         {error && <p className="error">Could not read this bead: {error.message}</p>}
         {data && <ReaderBody key={id} detail={data} model={model} onOpen={onOpen} onHome={onHome} />}
       </div>
     </aside>
+  )
+}
+
+/**
+ * while the detail loads (it waits its turn in bd's queue, a few seconds on a busy store) the
+ * board already knows the latest update, so it reads at once where it will stay
+ */
+function ReaderPreview({ summary }: { summary: BeadSummary | undefined }) {
+  const latest = summary?.latest ?? null
+  return (
+    <div className="reader-preview" aria-busy="true">
+      <p className="reader-facts reading">Reading the rest of the bead…</p>
+      {latest && (
+        <section className="now">
+          <p className="now-who">
+            {latest.who === 'you' ? 'Your note' : `Latest from ${latest.name}`}, <span title={fullDate(latest.at)}>{ago(latest.at)}</span>
+          </p>
+          <p className="now-headline">{latest.headline}</p>
+        </section>
+      )}
+    </div>
   )
 }
 

@@ -513,3 +513,23 @@
 :root[data-motion='calm'] .note-sent-text {
   animation: none;
 }
+
+/* the reader before its detail lands: the latest update is already there, the rest is coming */
+.reader-preview .reader-facts {
+  margin-bottom: 22px;
+}
+.reader-facts.reading {
+  animation: reading-breathe 1.4s ease-in-out infinite alternate;
+}
+@keyframes reading-breathe {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+:root[data-motion='calm'] .reader-facts.reading,
+:root[data-motion='off'] .reader-facts.reading {
+  animation: none;
+}
