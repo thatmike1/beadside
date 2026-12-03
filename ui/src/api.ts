@@ -6,7 +6,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { BeadDetail, BoardPayload, SearchHitView, SearchPayload, Status } from './board-types'
 import { overlayBoard, overlayDetail } from './overlays'
 import { POLL_MS, useLive } from './live'
-import { keys } from './query'
+import { keys, queryClient } from './query'
 
 export type { Status }
 
@@ -166,6 +166,11 @@ export async function getDetail(id: string): Promise<BeadDetail> {
   return overlayDetail(await call<BeadDetail>(`/api/beads/${encodeURIComponent(id)}`))
 }
 
+/** reads a bead's detail ahead, so it is there when it is shown */
+export function prefetchDetail(id: string): Promise<void> {
+  return queryClient.prefetchQuery({ queryKey: keys.bead(id), queryFn: () => getDetail(id) })
+}
+
 export function useDetail(id: string | null) {
   return useQuery({
     queryKey: keys.bead(id ?? ''),
@@ -248,7 +253,8 @@ export async function sendVerdict(id: string, verdict: Verdict, note?: string): 
 }
 
 /** close (with a reason), defer (until a date bd reads: +4w, next monday), reopen, or any status */
-export function setStatus(id: string, status: Status, extra?: { reason?: string; until?: string }): Promise<{ issue: Issue }> {
+/** `assignee` puts a holder back after the move (an undo of a close that dropped the claim); null or '' takes it off */
+export function setStatus(id: string, status: Status, extra?: { reason?: string; until?: string; assignee?: string | null }): Promise<{ issue: Issue }> {
   return post(`${bead(id)}/status`, { status, ...extra })
 }
 

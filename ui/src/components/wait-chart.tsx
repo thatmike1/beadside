@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { BeadSummary } from '../board-types'
 import { NO_HOME, type Model } from '../model'
-import { COLUMN_LABELS, waitColumns, waitTakeaway, type Waiting, type WaitKind } from '../wait-span'
+import { COLUMN_LABELS, waitColumns, waitTakeaway, waitWords, type Waiting, type WaitKind } from '../wait-span'
 import { StrandTip, type Tip } from './strands'
 
 /** rows of tiles a column grows to before the rest fold into a count above it, so the chart
@@ -78,7 +78,7 @@ export function WaitChart({ model, onOpen }: { model: Model; onOpen: (id: string
                   type="button"
                   className={`wait-tile k-${item.kind}`}
                   style={{ ['--c' as string]: c, ['--j' as string]: j }}
-                  aria-label={`${item.bead.title}, ${KIND_WORDS[item.kind]}`}
+                  aria-label={`${item.bead.title}, ${KIND_WORDS[item.kind]}, ${waitWords(item.bead, now)}`}
                   onClick={() => onOpen(item.bead.id)}
                   onMouseEnter={(e) => show(e.currentTarget, item)}
                   onMouseLeave={() => setTip(null)}

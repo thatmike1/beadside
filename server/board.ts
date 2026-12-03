@@ -4,7 +4,7 @@ import { agentReply, classifyAuthor, type HumanIdentity } from './authors'
 import type { Comment, Issue, IssueWithComments } from './bd'
 import type { ResolvedBoardConfig } from './config'
 import { parseAsk } from './asks'
-import { isDeferred, parseTry } from './tries'
+import { isDeferred, parseTry, unfinishedWorks } from './tries'
 import type {
   AskView,
   BeadDetail,
@@ -16,6 +16,7 @@ import type {
   PictureRef,
   StateLine,
   TryView,
+  WaitFrom,
   WaitKind,
   Who,
 } from '../ui/src/board-types'
@@ -230,30 +231,46 @@ export function buildBoard(
     const seenAt = timeOf(seen[issue.id])
     const replySeen = reply !== null && !Number.isNaN(seenAt) && seenAt >= timeOf(reply.at)
 
-    // why it waits, strongest first
+    // why it waits, strongest first. since when: a moment no edit can move (a priority change and
+    // its undo move updated_at, and an old talk would come in today). the comment that asked, the
+    // reply's own time, the ship date, a question's raise; with none of those, the day it was filed,
+    // and `waitFrom` says so, so the chart words it as the bead's age
     let wait: WaitKind | null = null
     let waitAt: string | null = null
+    let waitFrom: WaitFrom | null = null
     let question: string | null = null
+    const asked = [...sorted].reverse().find((c) => !classifyAuthor(c.author, human).self)
+    const since = (...moments: [string | null | undefined, WaitFrom][]) => {
+      for (const [at, from] of moments) {
+        if (at && Number.isFinite(Date.parse(at))) {
+          waitAt = at
+          waitFrom = from
+          return
+        }
+      }
+      waitAt = issue.created_at
+      waitFrom = 'filed'
+    }
     if (open && !snoozed) {
       const ask = askKey ? parseAsk(issue['metadata'], askKey) : null
       if (labels.some((label) => decideLabels.has(label))) {
         wait = 'decide'
-        waitAt = newest?.created_at ?? issue.updated_at
+        since([asked?.created_at, 'asked'])
       } else if (ask && !ask.answered) {
         wait = 'ask'
-        waitAt = ask.last_raised ?? issue.updated_at
+        since([ask.last_raised, 'asked'], [asked?.created_at, 'asked'])
       } else if (reply && !replySeen) {
         wait = 'reply'
-        waitAt = reply.at
+        since([reply.at, 'answered'])
       } else if (quickLabel !== null && labels.includes(quickLabel)) {
         wait = 'quick'
-        waitAt = issue.updated_at
+        since([asked?.created_at, 'asked'])
       } else if (readyToTry) {
         wait = 'try'
-        waitAt = shipped ?? issue.updated_at
+        since([shipped, 'shipped'], [asked?.created_at, 'asked'])
       } else if (labels.some((label) => waitingLabels.has(label) && !decideLabels.has(label))) {
         wait = 'talk'
-        waitAt = issue.updated_at
+        since([asked?.created_at, 'asked'])
       }
       if (ask && !ask.answered) question = ask.question
     }
@@ -276,6 +293,7 @@ export function buildBoard(
       labels,
       due: str(issue.due_at) || null,
       defer: str(issue['defer_until']) || null,
+      assignee: str(issue['assignee']) || null,
       kept,
       lane: laneOf(issue.id),
       parent: parents.get(issue.id) ?? null,
@@ -286,6 +304,7 @@ export function buildBoard(
       lead: splitHeadline(issue.description).headline,
       wait,
       waitAt,
+      waitFrom,
       reply,
       replySeen,
       question,
@@ -293,6 +312,7 @@ export function buildBoard(
       readyToTry,
       snoozed,
       shipped,
+      tryTitle: kit?.title || null,
       filedBy: filedByOf(issue, human, config.capture.via),
       unreadNote: noteLabel !== null && labels.includes(noteLabel),
       pictures: direct.slice(0, SUMMARY_PICTURES),
@@ -329,7 +349,10 @@ export function tryView(issue: Issue, label: string, key: string): TryView | nul
   const kit = parseTry(issue['metadata'], key)
   if (!kit) return null
   const live = issue.status !== 'closed' && issue.labels.includes(label)
-  if (!live && !kit.last) return null
+  // a works verdict between its close and its label coming off reads as the works it is, so the
+  // card never drops out mid-verdict
+  const finishing = unfinishedWorks(issue, label, key)
+  if (!live && !kit.last && !finishing) return null
   let image = 0
   const items: KitItem[] = kit.kit.map((item) => {
     switch (item.type) {
@@ -362,7 +385,7 @@ export function tryView(issue: Issue, label: string, key: string): TryView | nul
     commit: shippedNote(kit.shipped),
     steps: kit.steps,
     kit: items,
-    last: kit.last,
+    last: finishing ?? kit.last,
   }
 }
 

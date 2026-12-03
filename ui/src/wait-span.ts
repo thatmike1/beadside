@@ -29,8 +29,15 @@ const startOfDay = (t: number) => {
   return d.getTime()
 }
 
-/** since when a bead has waited on you: when it started waiting, else its last word */
-export const waitedSince = (bead: BeadSummary): string => bead.waitAt ?? bead.latest?.at ?? bead.updated
+/**
+ * since when a bead has waited on you: a moment no edit moves (the server's `waitAt`), else the
+ * day it was filed. never its last update: a priority change and its undo would make an old wait
+ * come in today
+ */
+export const waitedSince = (bead: BeadSummary): string => bead.waitAt ?? bead.created
+
+/** true when the only date for a wait is the day the bead was filed: the chart says filed, not waited */
+export const datedByFiling = (bead: BeadSummary): boolean => !bead.waitAt || bead.waitFrom === 'filed'
 
 /** whole days a bead has waited, counted in calendar days: 0 is today */
 export function daysWaited(bead: BeadSummary, now: number): number {
@@ -66,7 +73,21 @@ export function waitTakeaway(waiting: Waiting[], now: number): string {
   const what = oldest.kind === 'call' ? 'call' : oldest.kind === 'reply' ? 'reply' : 'talk'
   const first = today === 0 ? 'Nothing new today' : `${today} came in today`
   if (days === 0) return `${first}.`
-  const weeks = Math.floor(days / 7)
-  const span = weeks >= 1 ? (weeks === 1 ? 'a week' : `${weeks} weeks`) : days === 1 ? 'a day' : `${days} days`
+  const span = spanWords(days)
+  // a wait dated only by its filing: say how old the bead is, which is what the date really is
+  if (datedByFiling(oldest.bead)) return `${first}; the oldest ${what} was filed ${span} ago.`
   return `${first}; the oldest ${what} has waited ${span}.`
+}
+
+/** a span of whole days in words: a day, 3 days, a week, 3 weeks */
+export function spanWords(days: number): string {
+  const weeks = Math.floor(days / 7)
+  return weeks >= 1 ? (weeks === 1 ? 'a week' : `${weeks} weeks`) : days === 1 ? 'a day' : `${days} days`
+}
+
+/** a tile's own words for its date: how long it has waited, or when it was filed */
+export function waitWords(bead: BeadSummary, now: number): string {
+  const days = daysWaited(bead, now)
+  if (datedByFiling(bead)) return days === 0 ? 'filed today' : `filed ${spanWords(days)} ago`
+  return days === 0 ? 'came in today' : `waiting ${spanWords(days)}`
 }

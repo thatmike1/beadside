@@ -51,6 +51,11 @@ function fakeServer() {
     }
     if (path === '/api/issues' && method === 'POST') return Response.json({ issue: { id: 'demo-new1', title: body.title, status: 'open', priority: 2, labels: ['idea'] } })
     if (method === 'DELETE') return Response.json({ deleted: path.split('/').pop() })
+    // a note and an answer answer with the bead's fresh detail, as the server does
+    if (/\/(comment|ask\/answer)$/.test(path)) {
+      const labels = body.clear ? ['garden', 'from-human'] : ['garden', 'needs-human', 'from-human']
+      return Response.json({ issue: { id: 'demo-a' }, comments: [], waits: { id: 'demo-a', status: 'open', labels, wait: body.clear ? null : 'decide', question: null } })
+    }
     return Response.json({ issue: { id: 'demo-a', status: 'open', priority: 2, labels: [] } })
   })
 }
@@ -264,5 +269,48 @@ describe('writes', () => {
     const result = await writes.verdict({ id: 'demo-a', short: 'a', title: 'Open the gate' }, 'works')
     expect(result.saved).toBe(false)
     expect(toasts.get()).toMatchObject({ tone: 'error', message: 'Your verdict on “Open the gate” (a) did not save: demo-a is closed: the check is already settled' })
+  })
+
+  it('undoes a close back to the holder the close dropped', async () => {
+    const held: BeadRef = { ...ref, status: 'in_progress', assignee: 'agent:planter' }
+    await writes.close(held)
+    await toasts.runUndo()
+    expect(sent.at(-1)).toMatchObject({ path: '/api/issues/demo-a/status', body: { status: 'in_progress', assignee: 'agent:planter' } })
+    const nobody: BeadRef = { ...ref, assignee: null }
+    await writes.close(nobody)
+    await toasts.runUndo()
+    expect(sent.at(-1)?.body).toEqual({ status: 'open', assignee: null })
+  })
+
+  it('shows a cleared note as cleared on the board the moment the toast says so', async () => {
+    const board = () => queryClient.getQueryData<BoardPayload>(keys.board)!.beads[0]!
+    queryClient.setQueryData<BoardPayload>(keys.board, (b) => b && { ...b, beads: [{ ...b.beads[0]!, wait: 'decide' }] })
+    const seen: (string | null)[] = []
+    const stop = toasts.subscribe(() => {
+      if (toasts.get()?.message.includes('cleared')) seen.push(board().wait)
+    })
+    await writes.note(ref, 'go with green', { clear: true, labels: ['needs-human'] })
+    stop()
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every((w) => w === null)).toBe(true)
+    expect(board().labels).toEqual(['garden', 'from-human'])
+
+    seen.length = 0
+    queryClient.setQueryData<BoardPayload>(keys.board, (b) => b && { ...b, beads: [{ ...b.beads[0]!, wait: 'ask', question: 'which?' }] })
+    const stop2 = toasts.subscribe(() => {
+      if (toasts.get()?.message.includes('cleared')) seen.push(board().wait)
+    })
+    await writes.answer(ref, 'the first', { clear: true, labels: ['needs-human'] })
+    stop2()
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every((w) => w === null)).toBe(true)
+  })
+
+  it('words a refused close in the board words the server sends', async () => {
+    refuse = { status: 409, error: 'It still has an open bead under it. Close or move that one first, then close this one.' }
+    const result = await writes.close(ref)
+    expect(result.saved).toBe(false)
+    expect(toasts.get()?.message).toBe('a not closed. It still has an open bead under it. Close or move that one first, then close this one.')
+    expect(toasts.get()?.message).not.toMatch(/force/)
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assertId, assertLabel, BdError, BeadsClient, resolveBd, type BdLookupFs, type Issue, type RunResult, type Runner } from './bd'
+import { assertId, assertLabel, BdError, closeRefusal, BeadsClient, resolveBd, type BdLookupFs, type Issue, type RunResult, type Runner } from './bd'
 
 const issueRecord = (overrides: Record<string, unknown> = {}) => ({
   id: 'repo-abc',
@@ -35,6 +35,21 @@ function clientFor(status = 'open', overrides: Record<string, unknown> = {}, act
   )
   return { client: new BeadsClient('/repo', runner, actor ? { actor } : {}), calls }
 }
+
+describe('a refused close in the board words', () => {
+  it('names what stops it and what to do, never --force', () => {
+    expect(closeRefusal('cannot close a-1: 1 open child issue(s); close children first or use --force to override')).toBe(
+      'It still has an open bead under it. Close or move that one first, then close this one.',
+    )
+    expect(closeRefusal('cannot close a-1: 3 open child issue(s); close children first or use --force to override')).toMatch(/^It still has 3 open beads under it\. Close or move those first/)
+    expect(closeRefusal('cannot close blocked issue: a-1 is blocked by [a-2 a-3] (use --force to override)')).toBe(
+      'It waits on a-2, a-3, still open. Close those first, then close this one.',
+    )
+    expect(closeRefusal('cannot modify pinned issue a-1 (use --force to override)')).toBe('It is pinned. Set its status to open first, then close it.')
+    expect(closeRefusal('something else (use --force to override)')).not.toMatch(/force/)
+    expect(closeRefusal('database is locked')).toBeNull()
+  })
+})
 
 describe('validation', () => {
   it('accepts plain and sub-issue ids', () => {
@@ -261,12 +276,28 @@ describe('status transitions', () => {
           : '',
     )
     const client = new BeadsClient('/repo', runner, { actor: 'human:alice' })
-    await expect(client.setStatus('repo-abc', 'closed')).rejects.toThrow(/open child/)
+    await expect(client.setStatus('repo-abc', 'closed')).rejects.toThrow(/open bead under it/)
     expect(write(calls)).toEqual([
       ['update', 'repo-abc', '--assignee', '', '--force'],
       ['close', 'repo-abc', '--reason', 'closed from beadside'],
       ['update', 'repo-abc', '--assignee=agent:codex', '--force'],
     ])
+  })
+
+  it('puts the holder back on an undo of a close, and leaves an unchanged one alone', async () => {
+    // after the close dropped the claim: closed, nobody holding it
+    const a = clientFor('closed', { assignee: '' }, 'human:alice')
+    await a.client.setStatus('repo-abc', 'open', undefined, undefined, 'agent:codex')
+    expect(write(a.calls)).toEqual([
+      ['reopen', 'repo-abc'],
+      ['update', 'repo-abc', '--assignee=agent:codex', '--force'],
+    ])
+
+    const b = clientFor('closed', { assignee: 'agent:codex' }, 'human:alice')
+    await b.client.setStatus('repo-abc', 'open', undefined, undefined, 'agent:codex')
+    expect(write(b.calls)).toEqual([['reopen', 'repo-abc']])
+
+    await expect(b.client.setStatus('repo-abc', 'open', undefined, undefined, '--force')).rejects.toThrow(BdError)
   })
 
   it('defers, with --until when given', async () => {

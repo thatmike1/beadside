@@ -83,6 +83,27 @@ const MAX_LABEL = 128
 const RUN_TIMEOUT_MS = 30_000
 
 /** throws unless the id matches the contract's id pattern */
+/**
+ * bd's refusal to close, in the board's words: what stops the close and what can be done from
+ * here. bd's own text points at `--force`, which the board never offers. null for anything else
+ */
+export function closeRefusal(message: string): string | null {
+  const children = /(\d+) open child issue/.exec(message)
+  if (children) {
+    const n = Number(children[1])
+    return `It still has ${n === 1 ? 'an open bead' : `${n} open beads`} under it. Close or move ${n === 1 ? 'that one' : 'those'} first, then close this one.`
+  }
+  const blocked = /blocked by \[([^\]]*)\]/.exec(message)
+  if (blocked) {
+    const ids = blocked[1]!.split(/[\s,]+/).filter(Boolean)
+    return `It waits on ${ids.join(', ')}, still open. Close ${ids.length === 1 ? 'that' : 'those'} first, then close this one.`
+  }
+  if (/pinned issue/.test(message)) return 'It is pinned. Set its status to open first, then close it.'
+  if (/gate/i.test(message) && /--force/.test(message)) return 'A gate on it is still open. Settle the gate first, then close it.'
+  if (/--force/.test(message)) return `bd would not close it: ${message.replace(/\s*\(?(or )?use --force to override\)?/g, '').trim()}.`
+  return null
+}
+
 export function assertId(id: unknown): string {
   if (typeof id !== 'string' || !ID_PATTERN.test(id)) throw new BdError(`invalid issue id: ${String(id)}`)
   return id
@@ -643,30 +664,41 @@ export class BeadsClient {
     await this.run(args)
   }
 
-  /** moves the issue with the semantic bd command for that transition */
-  async setStatus(id: string, status: Status, reason?: string, until?: string): Promise<Issue> {
+  /**
+   * moves the issue with the semantic bd command for that transition. `assignee`, when given, is
+   * the holder the bead ends with ('' for none): an undo of a close puts back the claim the close
+   * dropped
+   */
+  async setStatus(id: string, status: Status, reason?: string, until?: string, assignee?: string): Promise<Issue> {
     assertId(id)
+    if (assignee !== undefined && (typeof assignee !== 'string' || /[\n\r]/.test(assignee) || assignee.startsWith('-')))
+      throw new BdError('assignee must be a plain name')
     if (!STATUSES.includes(status)) throw new BdError(`unsupported status: ${status}`)
     if (reason !== undefined && typeof reason !== 'string') throw new BdError('reason must be a string')
     if (until !== undefined && typeof until !== 'string') throw new BdError('until must be a string')
     if (until) assertWhen(until, 'until')
 
     const current = await this.issue(id)
-    // no-op unless a defer is re-dated
-    if (current.status === status && !(status === 'deferred' && until)) return current
+    const holder = typeof current['assignee'] === 'string' ? current['assignee'] : ''
+    // no-op unless a defer is re-dated, or the holder changes
+    if (current.status === status && !(status === 'deferred' && until)) {
+      if (assignee === undefined || assignee === holder) return current
+      await this.run(['update', id, `--assignee=${assignee}`, '--force'])
+      return this.issue(id)
+    }
 
     if (status === 'closed') {
       // bd refuses to close an issue another actor holds; a close from the board is the human's
       // call, so it drops that claim first. only the assignee is forced, never blockers or gates
-      const assignee = typeof current['assignee'] === 'string' ? current['assignee'] : ''
-      const dropped = assignee !== '' && assignee !== this.actor
+      const dropped = holder !== '' && holder !== this.actor
       if (dropped) await this.run(['update', id, '--assignee', '', '--force'])
       try {
         await this.run(['close', id, '--reason', reason?.trim() || 'closed from beadside'])
       } catch (error) {
         // a refused close (open children, a gate) leaves the bead exactly as it was
-        if (dropped) await this.run(['update', id, `--assignee=${assignee}`, '--force']).catch(() => undefined)
-        throw error
+        if (dropped) await this.run(['update', id, `--assignee=${holder}`, '--force']).catch(() => undefined)
+        const words = error instanceof Error ? closeRefusal(error.message) : null
+        throw words ? new BdError(words, 409) : error
       }
     } else if (status === 'deferred') {
       const args = ['defer', id]
@@ -679,6 +711,12 @@ export class BeadsClient {
       await this.run(['undefer', id])
     } else {
       await this.run(['update', id, '--status', status])
+    }
+    if (assignee !== undefined) {
+      const after = await this.issue(id)
+      const now = typeof after['assignee'] === 'string' ? after['assignee'] : ''
+      if (now === assignee) return after
+      await this.run(['update', id, `--assignee=${assignee}`, '--force'])
     }
     return this.issue(id)
   }

@@ -5,6 +5,13 @@ export type Status = 'open' | 'in_progress' | 'blocked' | 'deferred' | 'pinned' 
 /** why a bead waits on you, strongest first; one kind per bead */
 export type WaitKind = 'decide' | 'ask' | 'reply' | 'quick' | 'try' | 'talk'
 
+/**
+ * what `waitAt` really is: `asked` the newest comment not his (the one that asked), `answered` an
+ * agent's reply to his note, `shipped` the check's ship date, `filed` the day the bead was written
+ * down, when nothing later says when it started to wait
+ */
+export type WaitFrom = 'asked' | 'answered' | 'shipped' | 'filed'
+
 export type Who = 'you' | 'agent' | 'other'
 
 /**
@@ -61,6 +68,8 @@ export interface BeadSummary {
   due: string | null
   /** bd's defer date, ISO, or null: a snooze ends then */
   defer: string | null
+  /** who holds the bead (bd's assignee), or null. a close from the board drops another holder's claim, and its undo puts it back */
+  assignee: string | null
   /** the day a stale bead was last kept (`kept_at` metadata), or null */
   kept: string | null
   /** the money-proximity lane label, own or the parent's */
@@ -81,8 +90,9 @@ export interface BeadSummary {
   reply: ReplyMark | null
   /** true once any device marked `reply` seen */
   replySeen: boolean
-  /** when it started waiting, as far as the data says */
+  /** when it started waiting, as far as the data says: a moment no edit moves. `waitFrom` says which */
   waitAt: string | null
+  waitFrom: WaitFrom | null
   /** for an ask, the question */
   question: string | null
   thought: boolean
@@ -95,6 +105,8 @@ export interface BeadSummary {
   snoozed: boolean
   /** for a bead ready to try, when its check shipped (ISO), read from the kit; null when it says nothing a date can be read from */
   shipped: string | null
+  /** for a bead ready to try, the check's own title from its kit, so a heading never swaps when the kit loads */
+  tryTitle: string | null
   /** who wrote the bead down, from created_by and, when that is a shared name, the text */
   filedBy: FiledBy
   /** your note an agent has not read yet (it carries note.addLabel) */
@@ -282,3 +294,12 @@ export interface WriteRefusal {
   error: string
   readOnly: true
 }
+
+/**
+ * the fields of a bead's summary that the bead decides on its own (no parents, no lanes): what a
+ * note, an answer or a verdict answers with as `waits`, so the board shows the outcome at once
+ */
+export type WaitFields = Pick<
+  BeadSummary,
+  'id' | 'status' | 'labels' | 'wait' | 'waitAt' | 'waitFrom' | 'question' | 'reply' | 'replySeen' | 'unreadNote' | 'readyToTry' | 'snoozed' | 'assignee'
+>

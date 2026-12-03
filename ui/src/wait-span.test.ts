@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { fakeBead } from './test-beads'
-import { COLUMN_LABELS, columnOf, daysWaited, waitColumns, waitTakeaway, type Waiting } from './wait-span'
+import { COLUMN_LABELS, columnOf, daysWaited, waitColumns, waitTakeaway, waitWords, type Waiting } from './wait-span'
 
 const now = Date.parse('2026-12-03T15:00:00')
-const at = (iso: string) => fakeBead(iso, { waitAt: iso })
+const at = (iso: string) => fakeBead(iso, { waitAt: iso, waitFrom: 'asked' })
 
 describe('waiting by day', () => {
   it('counts calendar days, today is 0', () => {
@@ -12,9 +12,23 @@ describe('waiting by day', () => {
     expect(daysWaited(at('2026-11-26T12:00:00'), now)).toBe(7)
   })
 
-  it('falls back to the last word when a bead has no wait time', () => {
-    const bead = fakeBead('a', { waitAt: null, latest: { who: 'agent', name: 'Claude', at: '2026-12-01T10:00:00', headline: '', more: false } })
-    expect(daysWaited(bead, now)).toBe(2)
+  it('falls back to the day it was filed, never its last update or last word', () => {
+    // a priority change and its undo move updated_at to today; the wait must not come in today
+    const bead = fakeBead('a', {
+      waitAt: null,
+      created: '2026-11-05T10:00:00',
+      updated: '2026-12-03T14:00:00',
+      latest: { who: 'agent', name: 'Claude', at: '2026-12-01T10:00:00', headline: '', more: false },
+    })
+    expect(daysWaited(bead, now)).toBe(28)
+    expect(waitWords(bead, now)).toBe('filed 4 weeks ago')
+  })
+
+  it('words a wait dated only by its filing as the age of the bead', () => {
+    const filed = fakeBead('f', { waitAt: '2026-10-20T09:00:00', waitFrom: 'filed' })
+    expect(waitTakeaway([{ bead: filed, kind: 'talk' }], now)).toBe('Nothing new today; the oldest talk was filed 6 weeks ago.')
+    expect(waitWords(at('2026-12-03T09:00:00'), now)).toBe('came in today')
+    expect(waitWords(at('2026-11-30T09:00:00'), now)).toBe('waiting 3 days')
   })
 
   it('counts days for this week and weeks before it', () => {

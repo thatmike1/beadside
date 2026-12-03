@@ -113,6 +113,40 @@ describe('ready to try', () => {
     const bead = board.beads[0]!
     expect(bead.shipped).toBe(new Date(2026, 10, 27).toISOString())
     expect(bead.waitAt).toBe(bead.shipped)
+    expect(bead.tryTitle).toBe('Open the gate')
+  })
+})
+
+describe('since when a bead waits', () => {
+  it('dates a wait by a moment no edit moves: a priority change and its undo leave it where it was', () => {
+    const asked: Comment = { id: 'w-1', issue_id: 'w-talk', author: 'agent:claude', text: 'want to talk this through?', created_at: '2026-11-10T09:00:00Z' }
+    const mine: Comment = { id: 'w-2', issue_id: 'w-talk', author: 'human:sam', text: 'tomorrow', created_at: '2026-11-15T09:00:00Z' }
+    // updated_at is today: an edit, not a new wait
+    const board = build([
+      entry(issue('w-talk', { labels: ['talk-first'], updated_at: '2026-12-03T08:59:00Z' }), [asked, mine]),
+      entry(issue('w-bare', { labels: ['talk-first'], updated_at: '2026-12-03T08:59:00Z' })),
+      entry(issue('w-call', { labels: ['needs-human'], updated_at: '2026-12-03T08:59:00Z' })),
+      entry(issue('w-quick', { labels: ['quick-job'], updated_at: '2026-12-03T08:59:00Z' })),
+    ])
+    const at = (id: string) => board.beads.find((b) => b.id === id)!
+    expect(at('w-talk')).toMatchObject({ waitAt: '2026-11-10T09:00:00Z', waitFrom: 'asked' })
+    // nothing says when it started to wait: the day it was filed, said as such
+    for (const id of ['w-bare', 'w-call', 'w-quick']) expect(at(id)).toMatchObject({ waitAt: '2026-11-01T10:00:00Z', waitFrom: 'filed' })
+  })
+
+  it('dates a reply by the reply itself', () => {
+    const board = build([entry(issue('w-reply'), replyTo('w-reply'))])
+    expect(board.beads[0]).toMatchObject({ waitAt: '2026-11-28T10:00:00Z', waitFrom: 'answered' })
+  })
+})
+
+describe('the check while a works verdict finishes', () => {
+  it('stays on the card between the close and the label coming off, reading as works', () => {
+    const pending = { try: { ...KIT.try, last: { result: 'cant', at: '2026-11-01T09:00:00Z' }, pending: { result: 'works', at: '2026-12-03T08:00:00Z' } } }
+    const view = tryView(issue('k-9', { status: 'closed', labels: ['try-it'], metadata: pending }), 'try-it', 'try')
+    expect(view).toMatchObject({ live: false, last: { result: 'works' } })
+    // with no pending marker and no last verdict, a closed bead still shows no card
+    expect(tryView(issue('k-10', { status: 'closed', labels: ['try-it'], metadata: KIT }), 'try-it', 'try')).toBeNull()
   })
 })
 

@@ -12,7 +12,7 @@ import { streamSSE } from 'hono/streaming'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { agentReply, classifyAuthor, humanNoteAt, defaultHuman, type HumanIdentity } from './authors'
 import { answeredAsk, askEntries, assertVia, parseAsk, postedAlready, raisedSince, rawAsk } from './asks'
-import { assertId, BdError, ReadOnlyError, type BeadsClient, type Issue, type IssueWithComments, type Status } from './bd'
+import { assertId, BdError, ReadOnlyError, type BeadsClient, type Comment, type Issue, type IssueWithComments, type Status } from './bd'
 import { buildBoard, detailOf, type BoardModel } from './board'
 import { resolveConfig, type ResolvedBoardConfig } from './config'
 import {
@@ -45,7 +45,7 @@ import {
   withPending,
   type TryLast,
 } from './tries'
-import type { BeadDetail, BoardPayload, NoteReadView, WriteRefusal } from '../ui/src/board-types'
+import type { BeadDetail, BoardPayload, NoteReadView, WaitFields, WriteRefusal } from '../ui/src/board-types'
 
 export interface AppConfig {
   client: BeadsClient
@@ -220,6 +220,8 @@ export function createBoard(config: AppConfig): Board {
   // the inbox's kv keys (seen markers, stale picks), cached beside the export: a sync can bring
   // another device's markers with it, so whatever drops the export drops these too
   let kvCache: KvEntry | null = null
+  /** the last kv read, kept past invalidation: a write's answer reads seen markers from it */
+  let lastKv: Record<string, string> = {}
   let kvGeneration = 0
   const invalidateKv = () => {
     kvGeneration += 1
@@ -259,6 +261,7 @@ export function createBoard(config: AppConfig): Board {
     // a store without kv support still shows the board, with every reply unseen
     const kv = await client.kvList(KV_PREFIX).catch(() => ({}))
     if (started === kvGeneration) kvCache = { at: Date.now(), kv }
+    lastKv = kv
     return kv
   }
   // the board model is rebuilt only when the export or the seen markers it was built from change
@@ -556,8 +559,11 @@ export function createBoard(config: AppConfig): Board {
     const until = body['until']
     if (reason !== undefined && typeof reason !== 'string') throw new BdError('reason must be a string')
     if (until !== undefined && typeof until !== 'string') throw new BdError('until must be a string')
-    const issue = await serialise(() => client.setStatus(id, status as Status, reason, until))
-    return c.json({ issue })
+    // an undo puts the holder back as it was; null takes the holder off
+    const assignee = body['assignee']
+    if (assignee !== undefined && assignee !== null && typeof assignee !== 'string') throw new BdError('assignee must be a string or null')
+    const issue = await serialise(() => client.setStatus(id, status as Status, reason, until, assignee === undefined ? undefined : (assignee ?? '')))
+    return c.json(await answerWithWaits(id, issue))
   })
 
   app.post('/api/issues/:id/priority', async (c) => {
@@ -575,7 +581,7 @@ export function createBoard(config: AppConfig): Board {
     const add = stringArray(body['add'], 'add')
     const remove = stringArray(body['remove'], 'remove')
     const issue = await serialise(() => client.setLabels(id, add, remove))
-    return c.json({ issue })
+    return c.json(await answerWithWaits(id, issue))
   })
 
   // keep: a stale bead stays as it is and leaves the stale filter
@@ -821,6 +827,36 @@ export function createBoard(config: AppConfig): Board {
   }
 
   /** issue plus its comments, the two joins, and when the human's latest note was read */
+  // why a bead waits now, read the way the board reads it, so the board can show a write's
+  // outcome the moment it answers instead of a board read later. only the fields one bead decides
+  // alone. no kv read of its own: the seen markers come from the last one, and a marker set since
+  // then is the board's next read to settle
+  function waitsOf(issue: Issue, comments: Comment[]): WaitFields | null {
+    const own = buildBoard([{ issue, comments }], boardConfig, human, null, seenMarkers(lastKv)).beads[0]
+    if (!own) return null
+    return {
+      id: own.id,
+      status: own.status,
+      labels: own.labels,
+      wait: own.wait,
+      waitAt: own.waitAt,
+      waitFrom: own.waitFrom,
+      question: own.question,
+      reply: own.reply,
+      replySeen: own.replySeen,
+      unreadNote: own.unreadNote,
+      readyToTry: own.readyToTry,
+      snoozed: own.snoozed,
+      assignee: own.assignee,
+    }
+  }
+
+  /** a write's `{ issue }` answer, with why the bead waits now */
+  async function answerWithWaits(id: string, issue: Issue) {
+    const read = await client.issueWithComments(id).catch(() => null)
+    return { issue, waits: read ? waitsOf(read.issue, read.comments) : null }
+  }
+
   async function detail(id: string) {
     // one bd read for the issue and its thread: bd processes queue on the store's lock, so
     // running them side by side is slower than one after the other
@@ -831,12 +867,14 @@ export function createBoard(config: AppConfig): Board {
       // a bd without `history --events` only costs the marker its best source
       client.auditEvents(id).catch(() => []),
     ])
+    const waits = waitsOf(issue, comments)
     return {
       issue,
       comments: comments.map((comment) => ({ ...comment, by: classifyAuthor(comment.author, human) })),
       sessions,
       notes,
       note_read: noteRead({ comments, events, labels: issue.labels, flag: boardConfig.note.addLabel, human }),
+      waits,
     }
   }
 

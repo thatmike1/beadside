@@ -10,7 +10,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import * as api from './api'
 import { ApiError, type Status, type Verdict } from './api'
-import type { BeadDetail, BeadSummary, BoardPayload } from './board-types'
+import type { BeadDetail, BeadSummary, BoardPayload, WaitFields } from './board-types'
 import { hold } from './overlays'
 import { keys, queryClient } from './query'
 import { toasts } from './toasts'
@@ -30,7 +30,7 @@ export interface WriteResult {
  * status, the snooze date and why it waited, all of it
  */
 export type BeadRef = Pick<BeadSummary, 'id' | 'short' | 'status' | 'priority' | 'labels' | 'due'> &
-  Partial<Pick<BeadSummary, 'defer' | 'wait' | 'snoozed' | 'readyToTry'>>
+  Partial<Pick<BeadSummary, 'defer' | 'wait' | 'snoozed' | 'readyToTry' | 'assignee'>>
 
 /** how long a snooze lasts unless a view says otherwise; bd reads it */
 export const SNOOZE_UNTIL = '+4w'
@@ -79,13 +79,27 @@ export function patchBead(id: string, change: Partial<BeadSummary>): void {
 }
 
 /**
+ * a note, an answer and a verdict answer with why the bead waits now (`waits`, read the way the
+ * board reads it). it is laid over the board and the bead at once, so the screen agrees with the
+ * toast the moment it speaks instead of a board read seconds later
+ */
+export function landed(id: string | null, answer: unknown): void {
+  if (!id || !answer || typeof answer !== 'object') return
+  const waits = (answer as { waits?: WaitFields | null }).waits
+  if (!waits || typeof waits !== 'object' || waits.id !== id) return
+  patchBead(id, waits)
+}
+
+/**
  * holds `change` on bead `id` until `done` settles and the reads after it land. reads on their way
  * are cancelled first, so none that started before the write can land after the patch
  */
 async function holding<T>(id: string | null, change: Partial<BeadSummary> | undefined, work: () => Promise<T>): Promise<T> {
   if (!id || !change) {
     try {
-      return await work()
+      const answer = await work()
+      landed(id, answer)
+      return answer
     } finally {
       void refresh(id)
     }
@@ -95,7 +109,10 @@ async function holding<T>(id: string | null, change: Partial<BeadSummary> | unde
   const release = hold(id, change)
   patchBead(id, change)
   try {
-    return await work()
+    const answer = await work()
+    release()
+    landed(id, answer)
+    return answer
   } finally {
     // the write answered (or failed: then nothing changed in the store). the held change goes, so
     // no read lays a guess over the truth from here on; a read still on its way started before the
@@ -211,8 +228,11 @@ export function statusInverse(id: string, before: BeadRef): Inverse {
     ...(before.wait !== undefined ? { wait: before.wait } : {}),
     ...(before.snoozed !== undefined ? { snoozed: before.snoozed } : {}),
     ...(before.readyToTry !== undefined ? { readyToTry: before.readyToTry } : {}),
+    ...(before.assignee !== undefined ? { assignee: before.assignee } : {}),
   }
-  return { call: () => api.setStatus(id, back, until ? { until } : {}), optimistic }
+  // the holder goes back too: a close from the board drops another actor's claim first
+  const extra = { ...(until ? { until } : {}), ...(before.assignee !== undefined ? { assignee: before.assignee } : {}) }
+  return { call: () => api.setStatus(id, back, extra), optimistic }
 }
 
 export const writes = {
@@ -266,6 +286,8 @@ export const writes = {
       call: () => api.setStatus(bead.id, status, extra),
       message: message ?? `${bead.short} ${word}`,
       saving: `Saving: ${bead.short} ${word}…`,
+      // the server words a refused close as a sentence of its own (what stops it, what to do)
+      failed: (reason) => (/^[A-Z]/.test(reason) ? `${bead.short} not ${word}. ${reason}` : `${bead.short} not ${word}: ${reason}`),
       optimistic: statusPatch(bead, status, extra.until ?? null, now),
       undo: () => (before === status && !extra.until ? null : statusInverse(bead.id, bead)),
     })

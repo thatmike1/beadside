@@ -99,6 +99,11 @@ const SEED = [
   { id: 'e2e-close', title: 'Return the borrowed ladder', labels: ['house'] },
   { id: 'e2e-snooze', title: 'Repaint the mailbox', labels: ['house', 'needs-human'] },
   { id: 'e2e-reply', title: 'Fix the dripping tap', labels: ['house'] },
+  { id: 'e2e-held', title: 'Oil the hinges', labels: ['house'], status: 'in_progress', assignee: 'agent:planter', priority: 3, due_at: day(5) },
+  { id: 'e2e-blocker', title: 'Buy the oil', labels: ['house'] },
+  { id: 'e2e-clear', title: 'Choose the paint', labels: ['house', 'needs-human'] },
+  { id: 'e2e-waits', title: 'Fit the new hinge', labels: ['house'] },
+  { id: 'e2e-old-talk', title: 'Talk about the hedge', labels: ['garden', 'talk-first'], created_at: '2026-10-01T10:00:00Z', updated_at: '2026-10-01T10:00:00Z' },
   { id: 'e2e-epic', title: 'Plant the orchard', labels: ['garden'], issue_type: 'epic', assignee: 'agent:planter' },
   {
     id: 'e2e-closed-ask',
@@ -130,6 +135,8 @@ function makeStore(): void {
     JSON.stringify({ issue_type: 'task', status: 'open', priority: 2, created_at: now, updated_at: now, description: '', ...b }),
   )
   bd(['import', '-'], `${lines.join('\n')}\n`)
+  // a bead waiting on another: bd refuses to close it
+  bd(['dep', 'add', 'e2e-waits', 'e2e-blocker'])
   // an epic with one open child: bd refuses to close it
   bd(['create', 'Dig the first hole', '--parent', 'e2e-epic', '-t', 'task', '-l', 'garden'])
   // a reply waiting to be seen: the human's note, then an agent's answer
@@ -347,6 +354,76 @@ async function run(): Promise<void> {
       const after = show('e2e-epic')
       expect(after.status === 'open' && after.assignee === 'agent:planter', `${after.status}, assignee ${after.assignee}`)
       return `${refused.status} "${String(refused.json['error']).slice(0, 60)}…", still open, assignee ${after.assignee}`
+    })
+
+    // the undos the board sends, each read back from the store: the bead exactly as it was
+    await check('undo of a close puts back status, holder, priority and date', async () => {
+      const before = show('e2e-held')
+      expect(before.status === 'in_progress' && before.assignee === 'agent:planter', `seeded ${before.status} ${before.assignee}`)
+      okStatus(await send(server, 'POST', '/api/issues/e2e-held/status', { status: 'closed', reason: 'done' }), 'close')
+      const closed = show('e2e-held')
+      expect(closed.status === 'closed', `not closed: ${closed.status}`)
+      okStatus(await send(server, 'POST', '/api/issues/e2e-held/status', { status: 'in_progress', assignee: 'agent:planter' }), 'undo')
+      const after = show('e2e-held')
+      const same = after.status === before.status && after.assignee === before.assignee && after.priority === before.priority && after.due_at === before.due_at
+      expect(same, `after undo: ${after.status} ${after.assignee} p${after.priority} ${after.due_at}`)
+      return `closed, then ${after.status}, held by ${after.assignee}, p${after.priority}, due as before`
+    })
+
+    await check('undo of priority, labels and due', async () => {
+      const before = show('e2e-held')
+      okStatus(await send(server, 'POST', '/api/issues/e2e-held/priority', { priority: 0 }), 'priority')
+      okStatus(await send(server, 'POST', '/api/issues/e2e-held/priority', { priority: before.priority }), 'undo priority')
+      okStatus(await send(server, 'POST', '/api/issues/e2e-held/labels', { add: ['garden'], remove: ['house'] }), 'labels')
+      okStatus(await send(server, 'POST', '/api/issues/e2e-held/labels', { add: ['house'], remove: ['garden'] }), 'undo labels')
+      okStatus(await send(server, 'POST', '/api/issues/e2e-held/due', { due: '+2w' }), 'due')
+      okStatus(await send(server, 'POST', '/api/issues/e2e-held/due', { due: before.due_at }), 'undo due')
+      const after = show('e2e-held')
+      expect(after.priority === before.priority, `priority ${after.priority}`)
+      expect((after.labels ?? []).join() === (before.labels ?? []).join(), `labels ${after.labels}`)
+      expect(Date.parse(after.due_at ?? '') === Date.parse(before.due_at ?? ''), `due ${after.due_at} vs ${before.due_at}`)
+      expect(after.status === before.status && after.assignee === before.assignee, `${after.status} ${after.assignee}`)
+      return `p${after.priority}, ${(after.labels ?? []).join(' ')}, due ${after.due_at}`
+    })
+
+    await check('a refused close says what stops it, not --force', async () => {
+      const refused = await send(server, 'POST', '/api/issues/e2e-waits/status', { status: 'closed' })
+      const error = String(refused.json['error'])
+      expect(refused.status === 409 && !/force/.test(error) && error.includes('e2e-blocker'), `${refused.status} "${error}"`)
+      expect(show('e2e-waits').status === 'open', 'closed anyway')
+      return `409 "${error}"`
+    })
+
+    await check('an edit does not move when a wait started', async () => {
+      type Wire = { beads: { id: string; waitAt: string | null; waitFrom: string | null }[] }
+      const read = async () => ((await (await fetch(`${server.url}/api/board`)).json()) as Wire).beads.find((b) => b.id === 'e2e-old-talk')!
+      const before = await read()
+      okStatus(await send(server, 'POST', '/api/issues/e2e-old-talk/priority', { priority: 1 }), 'priority')
+      okStatus(await send(server, 'POST', '/api/issues/e2e-old-talk/priority', { priority: 2 }), 'undo priority')
+      const after = await read()
+      expect(after.waitAt === before.waitAt && after.waitFrom === 'filed' && after.waitAt?.startsWith('2026-10-01'), JSON.stringify({ before, after }))
+      return `still ${after.waitAt} (${after.waitFrom}) after a priority change and its undo`
+    })
+
+    await check('a note that clears answers with the bead no longer waiting', async () => {
+      type Wire = { beads: { id: string; wait: string | null }[] }
+      const board = (await (await fetch(`${server.url}/api/board`)).json()) as Wire
+      expect(board.beads.find((b) => b.id === 'e2e-clear')?.wait === 'decide', 'seeded bead does not wait as a call')
+      const response = await send(server, 'POST', '/api/issues/e2e-clear/comment', { text: 'the grey one', clear: true })
+      okStatus(response, 'note')
+      const summary = response.json['waits'] as { labels: string[]; wait: string | null }
+      expect(!summary.labels.includes('needs-human') && summary.wait === null, JSON.stringify(summary))
+      return `answer carries labels ${summary.labels.join(' ')}, wait ${summary.wait}`
+    })
+
+    await check('a label write answers with why the bead waits now', async () => {
+      const off = await send(server, 'POST', '/api/issues/e2e-old-talk/labels', { remove: ['talk-first'] })
+      okStatus(off, 'labels')
+      const waits = off.json['waits'] as { wait: string | null; labels: string[] }
+      expect(waits.wait === null && !waits.labels.includes('talk-first'), JSON.stringify(waits))
+      const on = await send(server, 'POST', '/api/issues/e2e-old-talk/labels', { add: ['talk-first'] })
+      expect((on.json['waits'] as { wait: string | null }).wait === 'talk', JSON.stringify(on.json['waits']))
+      return 'talk-first off: wait null; back on: wait talk'
     })
 
     await check('answer on a closed bead refused', async () => {

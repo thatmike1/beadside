@@ -3,7 +3,7 @@
 // Couldn't check open a short note first, and the open one sends. the list holds its rows for the
 // sitting: a bead a verdict settled leaves the board but stays here with its mark
 import { useEffect, useRef, useState } from 'react'
-import { pictureUrl, useDetail } from '../api'
+import { pictureUrl, prefetchDetail, useDetail } from '../api'
 import { writes, type WriteResult } from '../writes'
 import type { BeadSummary } from '../board-types'
 import { useLightbox } from '../components/lightbox'
@@ -12,6 +12,7 @@ import { KitList, shippedText, TryFacts } from '../components/try-kit'
 import { ago, plural } from '../format'
 import { useHeldList } from '../held-list'
 import { HomeIcon } from '../home-mark'
+import { viewKeysFree } from '../layers'
 import type { Model } from '../model'
 import { useMotion } from '../settings'
 import { READ_ONLY_WHY, writeTitle } from '../read-only'
@@ -63,6 +64,13 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
   // the bead on screen right now, for writes that finish after you moved on
   const shownId = useRef<string | undefined>(current?.id)
   shownId.current = current?.id
+
+  // the next checks are read ahead, so each one is whole the moment it comes up
+  const ahead = [1, 2].map((step) => tries[(index + step) % Math.max(tries.length, 1)]?.id).filter((id): id is string => !!id && id !== current?.id)
+  const aheadKey = ahead.join(' ')
+  useEffect(() => {
+    for (const id of aheadKey.split(' ').filter(Boolean)) void prefetchDetail(id)
+  }, [aheadKey])
 
   const motion = useMotion()
   const goTo = (at: number) => {
@@ -120,9 +128,9 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
-      if (event.ctrlKey || event.metaKey || event.altKey) return
+      // only while the run-through is what he looks at: not behind the reader, the lightbox or the
+      // settings, and never while he types
+      if (!viewKeysFree(event)) return
       const verdict = VERDICTS.find((v) => v.key === event.key)
       if (verdict) {
         event.preventDefault()
@@ -296,8 +304,9 @@ function TryOne({
         </button>
         {shipped && <span className="quiet">{shipped}</span>}
       </div>
-      <h2 className="run-title">{kit?.title || bead.title}</h2>
-      {kit?.title && kit.title !== bead.title && <p className="run-bead-title">{bead.title}</p>}
+      {/* the board carries the check's title, so the heading is right before the kit loads */}
+      <h2 className="run-title">{kit?.title || bead.tryTitle || bead.title}</h2>
+      {(kit?.title || bead.tryTitle) && (kit?.title || bead.tryTitle) !== bead.title && <p className="run-bead-title">{bead.title}</p>}
       {bead.latest && (
         <p className="run-latest">
           <span className="quiet">{bead.latest.name}, {ago(bead.latest.at)}:</span> {bead.latest.headline}
