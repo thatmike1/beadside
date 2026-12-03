@@ -167,6 +167,11 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
                   +2w
                 </button>
                 <DatePick label="due on" action="Set" onPick={(date) => void writes.due(bead, date)} />
+                {bead.due && (
+                  <button type="button" className="press mini" onClick={() => void writes.due(bead, null)} title="take the due date off">
+                    No date
+                  </button>
+                )}
               </span>
             </div>
           </div>

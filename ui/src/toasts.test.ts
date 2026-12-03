@@ -71,4 +71,18 @@ describe('toast store', () => {
     store.show('unheard')
     expect(calls).toBe(2)
   })
+
+  it('keeps a saving toast up with no undo and no timeout until the write answers', () => {
+    const clock = manualClock()
+    const store = createToastStore(clock.schedule)
+    store.show('p1 set', async () => {})
+    store.saving('Saving: a +house…')
+    expect(store.get()).toMatchObject({ saving: true, undo: null })
+    clock.fire()
+    expect(store.get()?.message).toBe('Saving: a +house…')
+    store.show('a +house', async () => {})
+    expect(store.get()).toMatchObject({ saving: false })
+    clock.fire()
+    expect(store.get()).toBeNull()
+  })
 })

@@ -10,6 +10,8 @@ export interface Toast {
   tone: 'plain' | 'error'
   /** the inverse write behind the undo button, null when there is none */
   undo: (() => Promise<void>) | null
+  /** a write is still on its way: no undo, and it stays until the write answers */
+  saving: boolean
 }
 
 /** how long a toast and its undo stay */
@@ -24,6 +26,8 @@ export interface ToastStore {
   show(message: string, undo?: () => Promise<void>): void
   /** a failure; no undo */
   fail(message: string): void
+  /** a write on its way: no undo, no timeout, until the next toast replaces it */
+  saving(message: string): void
   dismiss(): void
   /** runs the current toast's undo, then says whether it worked */
   runUndo(): Promise<void>
@@ -45,7 +49,7 @@ export function createToastStore(
     cancel?.()
     cancel = null
     current = next
-    if (next) {
+    if (next && !next.saving) {
       cancel = schedule(() => {
         if (current?.id === next.id) set(null)
       }, TOAST_MS)
@@ -61,11 +65,15 @@ export function createToastStore(
     },
     show(message, undo) {
       seq += 1
-      set({ id: seq, message, tone: 'plain', undo: undo ?? null })
+      set({ id: seq, message, tone: 'plain', undo: undo ?? null, saving: false })
     },
     fail(message) {
       seq += 1
-      set({ id: seq, message, tone: 'error', undo: null })
+      set({ id: seq, message, tone: 'error', undo: null, saving: false })
+    },
+    saving(message) {
+      seq += 1
+      set({ id: seq, message, tone: 'plain', undo: null, saving: true })
     },
     dismiss: () => set(null),
     async runUndo() {
@@ -73,7 +81,7 @@ export function createToastStore(
       if (!undo) return
       // the toast stays up and says it is on it, so it never blinks out and back between the two
       seq += 1
-      set({ id: seq, message: 'Undoing…', tone: 'plain', undo: null })
+      set({ id: seq, message: 'Undoing…', tone: 'plain', undo: null, saving: true })
       try {
         await undo()
         store.show('Undone')

@@ -4,7 +4,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BoardPayload, BeadSummary } from './board-types'
 import { keys, queryClient } from './query'
 import { toasts } from './toasts'
-import { writes, type BeadRef } from './writes'
+import { overlayBoard } from './overlays'
+import { writes, writesInFlight, type BeadRef } from './writes'
+
+/** a gate the test opens by hand */
+function opening() {
+  let open = () => {}
+  const promise = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return { promise, open }
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 interface Sent {
   method: string
@@ -16,6 +28,10 @@ interface Sent {
 let sent: Sent[]
 let token: string
 let readOnly: boolean
+/** while set, every write waits for it before the fake server answers */
+let gate: Promise<void> | null
+/** when set, the next write answers with this error */
+let refuse: { status: number; error: string } | null
 
 function fakeServer() {
   return vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -27,6 +43,12 @@ function fakeServer() {
     sent.push({ method, path, token: headers.get('x-bd-token'), body })
     if (headers.get('x-bd-token') !== token) return Response.json({ error: 'invalid or missing x-bd-token' }, { status: 403 })
     if (readOnly) return Response.json({ error: 'not saved: this board is read-only (started with --read-only)', readOnly: true }, { status: 403 })
+    if (gate) await gate
+    if (refuse) {
+      const { status, error } = refuse
+      refuse = null
+      return Response.json({ error }, { status })
+    }
     if (path === '/api/issues' && method === 'POST') return Response.json({ issue: { id: 'demo-new1', title: body.title, status: 'open', priority: 2, labels: ['idea'] } })
     if (method === 'DELETE') return Response.json({ deleted: path.split('/').pop() })
     return Response.json({ issue: { id: 'demo-a', status: 'open', priority: 2, labels: [] } })
@@ -39,6 +61,8 @@ beforeEach(() => {
   sent = []
   token = 'first-token'
   readOnly = false
+  gate = null
+  refuse = null
   vi.stubGlobal('fetch', fakeServer())
   queryClient.clear()
   queryClient.setQueryData<BoardPayload>(keys.board, {
@@ -134,5 +158,111 @@ describe('writes', () => {
     queryClient.setQueryData<BoardPayload>(keys.board, (board) => ({ ...board!, readOnly: true }))
     expect((await writes.markSeen({ id: 'demo-a', wait: null, reply: { at: '2026-12-01T10:00:00Z', name: 'Claude' } })).readOnly).toBe(true)
     expect(sent).toHaveLength(1)
+  })
+
+  it('keeps a write on screen when a board read that carries the old store lands while it saves', async () => {
+    const wall = opening()
+    gate = wall.promise
+    const closing = writes.close(ref)
+    await tick()
+    expect(cached().status).toBe('closed')
+    // the live stream asks for the board between two bd calls of the close: the store still says open
+    const old = { ...queryClient.getQueryData<BoardPayload>(keys.board)!, beads: [{ ...cached(), status: 'open' as const, wait: 'reply' as const }] }
+    await queryClient.fetchQuery({ queryKey: keys.board, queryFn: async () => overlayBoard(old), staleTime: 0 })
+    expect(cached()).toMatchObject({ status: 'closed', wait: null })
+    wall.open()
+    await closing
+  })
+
+  it('drops a board read that started before the write, so it cannot land after the patch', async () => {
+    const slow = opening()
+    const old = queryClient.getQueryData<BoardPayload>(keys.board)!
+    // no overlay on this read: only cancelling it keeps the old store off the screen
+    const reading = queryClient
+      .fetchQuery({ queryKey: keys.board, queryFn: async () => (await slow.promise, old), staleTime: 0 })
+      .catch(() => null)
+    const wall = opening()
+    gate = wall.promise
+    const closing = writes.close(ref)
+    await tick()
+    slow.open()
+    await reading
+    await tick()
+    expect(cached().status).toBe('closed')
+    wall.open()
+    await closing
+  })
+
+  it('shows an undo at once, before the server answers it', async () => {
+    await writes.priority(ref, 0)
+    const wall = opening()
+    gate = wall.promise
+    const undoing = toasts.runUndo()
+    await tick()
+    expect(cached().priority).toBe(2)
+    expect(toasts.get()).toMatchObject({ message: 'Undoing…', undo: null })
+    wall.open()
+    await undoing
+    expect(toasts.get()?.message).toBe('Undone')
+  })
+
+  it('offers an undo only for the write it names: none while another write is still saving', async () => {
+    const wall = opening()
+    gate = wall.promise
+    const first = writes.priority(ref, 0)
+    const second = writes.labels(ref, { add: ['house'] })
+    await tick()
+    expect(writesInFlight()).toBe(2)
+    expect(toasts.get()).toMatchObject({ saving: true, undo: null })
+    wall.open()
+    await first
+    // the first answered while the second may still be on its way: no undo for either yet
+    if (writesInFlight() > 0) expect(toasts.get()?.undo).toBeNull()
+    await second
+    expect(toasts.get()?.message).toBe('a +house')
+    expect(toasts.get()?.undo).not.toBeNull()
+    await toasts.runUndo()
+    expect(sent.at(-1)).toMatchObject({ path: '/api/issues/demo-a/labels', body: { add: [], remove: ['house'] } })
+  })
+
+  it('undoes a reopen of a snoozed bead back to the snooze with its date', async () => {
+    const snoozed: BeadRef = { ...ref, status: 'deferred', defer: '2027-02-01T00:00:00Z', snoozed: true, wait: null }
+    await writes.reopen(snoozed)
+    expect(sent[0]?.body).toEqual({ status: 'open' })
+    expect(cached()).toMatchObject({ status: 'open', snoozed: false, defer: null })
+    await toasts.runUndo()
+    expect(sent[1]?.body).toEqual({ status: 'deferred', until: '2027-02-01T00:00:00Z' })
+    expect(cached()).toMatchObject({ status: 'deferred', snoozed: true, defer: '2027-02-01T00:00:00Z', wait: null })
+  })
+
+  it('patches a snooze as not waiting and a pin as still waiting, as the server reads them', async () => {
+    await writes.snooze(ref)
+    expect(cached()).toMatchObject({ status: 'deferred', wait: null, snoozed: true })
+    expect(Date.parse(cached().defer!)).toBeGreaterThan(Date.now() + 27 * 86_400_000)
+    queryClient.setQueryData<BoardPayload>(keys.board, (board) => ({ ...board!, beads: [{ ...cached(), status: 'open', wait: 'decide', snoozed: false, defer: null }] }))
+    await writes.status(ref, 'pinned')
+    expect(cached()).toMatchObject({ status: 'pinned', wait: 'decide' })
+  })
+
+  it('takes a due date off, and undoes a first date by taking it off again', async () => {
+    await writes.due(ref, null)
+    expect(sent[0]?.body).toEqual({ due: null })
+    expect(cached().due).toBeNull()
+    expect(toasts.get()?.message).toBe('a has no due date now')
+    await toasts.runUndo()
+    expect(sent[1]?.body).toEqual({ due: '2026-12-10T00:00:00Z' })
+
+    await writes.due({ ...ref, due: null }, '+1w')
+    expect(toasts.get()?.undo).not.toBeNull()
+    await toasts.runUndo()
+    expect(sent[3]?.body).toEqual({ due: null })
+    expect(cached().due).toBeNull()
+  })
+
+  it('names the check when a verdict fails after the run-through moved on', async () => {
+    refuse = { status: 409, error: 'demo-a is closed: the check is already settled' }
+    const result = await writes.verdict({ id: 'demo-a', short: 'a', title: 'Open the gate' }, 'works')
+    expect(result.saved).toBe(false)
+    expect(toasts.get()).toMatchObject({ tone: 'error', message: 'Your verdict on “Open the gate” (a) did not save: demo-a is closed: the check is already settled' })
   })
 })

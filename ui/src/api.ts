@@ -4,6 +4,7 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { BeadDetail, BoardPayload, SearchHitView, SearchPayload, Status } from './board-types'
+import { overlayBoard, overlayDetail } from './overlays'
 import { POLL_MS, useLive } from './live'
 import { keys } from './query'
 
@@ -155,13 +156,14 @@ export function useBoard() {
   const live = useLive()
   return useQuery({
     queryKey: keys.board,
-    queryFn: () => call<BoardPayload>('/api/board'),
+    // a write still on its way keeps its change over a read that started before it answered
+    queryFn: async () => overlayBoard(await call<BoardPayload>('/api/board')),
     refetchInterval: live ? false : POLL_MS,
   })
 }
 
-export function getDetail(id: string): Promise<BeadDetail> {
-  return call<BeadDetail>(`/api/beads/${encodeURIComponent(id)}`)
+export async function getDetail(id: string): Promise<BeadDetail> {
+  return overlayDetail(await call<BeadDetail>(`/api/beads/${encodeURIComponent(id)}`))
 }
 
 export function useDetail(id: string | null) {
@@ -266,7 +268,8 @@ export function keepIssue(id: string): Promise<{ issue: Issue }> {
 }
 
 /** re-dates a due bead; bd reads +1w, next monday, a date or an ISO timestamp */
-export function setDue(id: string, due: string): Promise<{ issue: Issue }> {
+/** `null` takes the date off */
+export function setDue(id: string, due: string | null): Promise<{ issue: Issue }> {
   return post(`${bead(id)}/due`, { due })
 }
 

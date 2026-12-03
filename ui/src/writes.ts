@@ -11,6 +11,7 @@ import { useMemo } from 'react'
 import * as api from './api'
 import { ApiError, type Status, type Verdict } from './api'
 import type { BeadDetail, BeadSummary, BoardPayload } from './board-types'
+import { hold } from './overlays'
 import { keys, queryClient } from './query'
 import { toasts } from './toasts'
 
@@ -24,8 +25,12 @@ export interface WriteResult {
   readOnly: boolean
 }
 
-/** the fields of a bead a write needs to know its own inverse */
-export type BeadRef = Pick<BeadSummary, 'id' | 'short' | 'status' | 'priority' | 'labels' | 'due'>
+/**
+ * the fields of a bead a write needs to know its own inverse: a status change puts back the
+ * status, the snooze date and why it waited, all of it
+ */
+export type BeadRef = Pick<BeadSummary, 'id' | 'short' | 'status' | 'priority' | 'labels' | 'due'> &
+  Partial<Pick<BeadSummary, 'defer' | 'wait' | 'snoozed' | 'readyToTry'>>
 
 /** how long a snooze lasts unless a view says otherwise; bd reads it */
 export const SNOOZE_UNTIL = '+4w'
@@ -49,11 +54,20 @@ export function guessDue(due: string, now: Date): string | null {
   return null
 }
 
-/** refreshes what a write to `id` can change: the board, the bead, search */
-export function refresh(id: string | null): void {
-  void queryClient.invalidateQueries({ queryKey: keys.board })
+/**
+ * refreshes what a write to `id` can change: the board, the bead, search. a read already on its way
+ * started before the write answered, so it is cancelled and asked again. resolves once the board
+ * and the bead are read back
+ */
+export function refresh(id: string | null): Promise<void> {
   void queryClient.invalidateQueries({ queryKey: keys.search })
-  if (id) void queryClient.invalidateQueries({ queryKey: keys.bead(id) })
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: keys.board }, { cancelRefetch: true }),
+    id ? queryClient.invalidateQueries({ queryKey: keys.bead(id) }, { cancelRefetch: true }) : null,
+  ]).then(
+    () => undefined,
+    () => undefined,
+  )
 }
 
 /** lays a change over the cached board and the cached detail, until the refetch replaces both */
@@ -63,6 +77,39 @@ export function patchBead(id: string, change: Partial<BeadSummary>): void {
   )
   queryClient.setQueryData<BeadDetail>(keys.bead(id), (detail) => (detail ? { ...detail, summary: { ...detail.summary, ...change } } : detail))
 }
+
+/**
+ * holds `change` on bead `id` until `done` settles and the reads after it land. reads on their way
+ * are cancelled first, so none that started before the write can land after the patch
+ */
+async function holding<T>(id: string | null, change: Partial<BeadSummary> | undefined, work: () => Promise<T>): Promise<T> {
+  if (!id || !change) {
+    try {
+      return await work()
+    } finally {
+      void refresh(id)
+    }
+  }
+  // a read already on its way started before this write: it is dropped, and asked again after
+  await Promise.all([queryClient.cancelQueries({ queryKey: keys.board }), queryClient.cancelQueries({ queryKey: keys.bead(id) })])
+  const release = hold(id, change)
+  patchBead(id, change)
+  try {
+    return await work()
+  } finally {
+    // the write answered (or failed: then nothing changed in the store). the held change goes, so
+    // no read lays a guess over the truth from here on; a read still on its way started before the
+    // answer, and the refresh cancels it and asks again. until that lands the cache keeps the patch
+    release()
+    void refresh(id)
+  }
+}
+
+/** writes on their way; while any is, the toast says saving and offers no undo */
+let inFlight = 0
+
+/** for tests: how many writes are on their way */
+export const writesInFlight = (): number => inFlight
 
 /** true when the cached board says the server refuses writes */
 function boardIsReadOnly(): boolean {
@@ -80,35 +127,48 @@ interface Spec {
   id: string | null
   call: () => Promise<unknown>
   message: string | ((answer: unknown) => string)
+  /** what the toast says while it is on its way */
+  saving: string
+  /** the failure toast, naming what failed; the bare message when absent */
+  failed?: (message: string) => string
   optimistic?: Partial<BeadSummary>
-  /** the inverse write behind the toast's undo */
-  undo?: (answer: unknown) => (() => Promise<void>) | null
+  /** the inverse write behind the toast's undo, with the change it shows at once */
+  undo?: (answer: unknown) => Inverse | null
+}
+
+interface Inverse {
+  call: () => Promise<unknown>
+  optimistic?: Partial<BeadSummary>
 }
 
 async function run(spec: Spec): Promise<WriteResult> {
-  if (spec.id && spec.optimistic) patchBead(spec.id, spec.optimistic)
+  inFlight += 1
+  toasts.saving(spec.saving)
   try {
-    const answer = await spec.call()
+    const answer = await holding(spec.id, spec.optimistic, spec.call)
+    inFlight -= 1
     const message = typeof spec.message === 'function' ? spec.message(answer) : spec.message
-    const undo = spec.undo?.(answer) ?? null
-    if (undo) toasts.show(message, undo)
+    const inverse = spec.undo?.(answer) ?? null
+    // an undo belongs to the write it names: while another write is still saving, none is offered
+    if (inFlight > 0) toasts.saving(`${message}. Still saving…`)
+    else if (inverse) toasts.show(message, undoing(spec.id, inverse))
     else toasts.show(message)
     return { saved: true, message, readOnly: false }
   } catch (error) {
+    inFlight -= 1
     const result = failure(error)
-    toasts.fail(result.message)
+    toasts.fail(spec.failed && !result.readOnly ? spec.failed(result.message) : result.message)
     return result
-  } finally {
-    refresh(spec.id)
   }
 }
 
-/** an inverse write that refreshes when done; its failure reaches the toast through runUndo */
-const inverse = (id: string, call: () => Promise<unknown>) => async () => {
+/** the undo behind a toast: shown at once, held over reads, counted as a write; its failure reaches the toast through runUndo */
+const undoing = (id: string | null, inverse: Inverse) => async () => {
+  inFlight += 1
   try {
-    await call()
+    await holding(id, inverse.optimistic, inverse.call)
   } finally {
-    refresh(id)
+    inFlight -= 1
   }
 }
 
@@ -126,6 +186,35 @@ const clearedText = (options: ClearOptions) =>
 
 const STATUS_WORD: Partial<Record<Status, string>> = { closed: 'closed', deferred: 'snoozed', pinned: 'pinned', in_progress: 'in progress', blocked: 'blocked' }
 
+/** what a bead looks like after moving to `status`, as far as the board can tell before the refetch */
+export function statusPatch(bead: BeadRef, status: Status, until: string | null, now = new Date()): Partial<BeadSummary> {
+  if (status === 'closed') return { status, wait: null, readyToTry: false, snoozed: false }
+  if (status === 'deferred') {
+    // a date bd reads relative to now shows as such; anything else waits for the server
+    const guess = until ? guessDue(until, now) : null
+    return { status, wait: null, snoozed: true, ...(guess ? { defer: guess } : {}) }
+  }
+  // open, pinned, in progress: a reopened snooze loses its date (bd undefer clears it); why it
+  // waits comes back with the refetch, as the server reads it
+  if (bead.status === 'deferred' || bead.snoozed) return { status, snoozed: false, defer: null }
+  return { status }
+}
+
+/** the write that puts `before` back after a status change, and how it looks at once */
+export function statusInverse(id: string, before: BeadRef): Inverse {
+  const back = before.status
+  // a snooze with its date comes back with the same date
+  const until = back === 'deferred' && before.defer ? before.defer : undefined
+  const optimistic: Partial<BeadSummary> = {
+    status: back,
+    ...(before.defer !== undefined ? { defer: before.defer } : {}),
+    ...(before.wait !== undefined ? { wait: before.wait } : {}),
+    ...(before.snoozed !== undefined ? { snoozed: before.snoozed } : {}),
+    ...(before.readyToTry !== undefined ? { readyToTry: before.readyToTry } : {}),
+  }
+  return { call: () => api.setStatus(id, back, until ? { until } : {}), optimistic }
+}
+
 export const writes = {
   /** a note from the human; `clear` takes the waiting labels off (the detail's `clearable`) */
   note(bead: Pick<BeadSummary, 'id' | 'short'>, text: string, options: ClearOptions = {}): Promise<WriteResult> {
@@ -133,6 +222,7 @@ export const writes = {
       id: bead.id,
       call: () => api.postComment(bead.id, text, options.clear),
       message: `Note on ${bead.short}${clearedText(options)}`,
+      saving: `Saving your note on ${bead.short}…`,
     })
   },
 
@@ -142,32 +232,42 @@ export const writes = {
       id: bead.id,
       call: () => api.answerAsk(bead.id, text, options.clear),
       message: `Answered ${bead.short}${clearedText(options)}`,
+      saving: `Answering ${bead.short}…`,
       optimistic: { question: null },
     })
   },
 
   /** works closes it; broken hands it back to agents; cant keeps it ready to try. broken and cant need a note */
-  verdict(bead: Pick<BeadSummary, 'id' | 'short'>, verdict: Verdict, note?: string): Promise<WriteResult> {
+  verdict(bead: Pick<BeadSummary, 'id' | 'short'> & { title?: string }, verdict: Verdict, note?: string): Promise<WriteResult> {
     const message =
       verdict === 'works'
         ? `${bead.short} works, closed`
         : verdict === 'broken'
           ? `${bead.short} still broken, back with the agents`
           : `${bead.short}: noted what stopped you, still ready to try`
-    return run({ id: bead.id, call: () => api.sendVerdict(bead.id, verdict, note), message })
+    // the run-through has moved on by the time this fails, so the toast names the check
+    const what = bead.title ? `“${bead.title}” (${bead.short})` : bead.short
+    return run({
+      id: bead.id,
+      call: () => api.sendVerdict(bead.id, verdict, note),
+      message,
+      saving: `Saving your verdict on ${bead.short}…`,
+      failed: (reason) => `Your verdict on ${what} did not save: ${reason}`,
+    })
   },
 
-  /** any status change, with undo back to the one before */
+  /** any status change, with undo back to the whole state before: status, snooze date and why it waited */
   status(bead: BeadRef, status: Status, extra: { reason?: string; until?: string } = {}, message?: string): Promise<WriteResult> {
     const before = bead.status
     const word = STATUS_WORD[status] ?? (before === 'pinned' ? 'unpinned' : 'reopened')
+    const now = new Date()
     return run({
       id: bead.id,
       call: () => api.setStatus(bead.id, status, extra),
       message: message ?? `${bead.short} ${word}`,
-      // a closed or snoozed bead stops waiting at once; a reopened one waits again after the refetch
-      optimistic: status === 'open' ? { status } : { status, wait: null },
-      undo: () => (before === status ? null : inverse(bead.id, () => api.setStatus(bead.id, before))),
+      saving: `Saving: ${bead.short} ${word}…`,
+      optimistic: statusPatch(bead, status, extra.until ?? null, now),
+      undo: () => (before === status && !extra.until ? null : statusInverse(bead.id, bead)),
     })
   },
 
@@ -190,8 +290,9 @@ export const writes = {
       id: bead.id,
       call: () => api.setPriority(bead.id, priority),
       message: `${bead.short} set to p${priority}`,
+      saving: `Saving: ${bead.short} to p${priority}…`,
       optimistic: { priority },
-      undo: () => (before === priority ? null : inverse(bead.id, () => api.setPriority(bead.id, before))),
+      undo: () => (before === priority ? null : { call: () => api.setPriority(bead.id, before), optimistic: { priority: before } }),
     })
   },
 
@@ -199,12 +300,17 @@ export const writes = {
   labels(bead: BeadRef, change: { add?: string[]; remove?: string[] }): Promise<WriteResult> {
     const add = (change.add ?? []).filter((l) => !bead.labels.includes(l))
     const remove = (change.remove ?? []).filter((l) => bead.labels.includes(l))
+    const text = labelText({ add, remove }) || 'labels unchanged'
     return run({
       id: bead.id,
       call: () => api.editLabels(bead.id, { add, remove }),
-      message: `${bead.short} ${labelText({ add, remove }) || 'labels unchanged'}`,
+      message: `${bead.short} ${text}`,
+      saving: `Saving: ${bead.short} ${text}…`,
       optimistic: { labels: [...bead.labels.filter((l) => !remove.includes(l)), ...add] },
-      undo: () => (add.length || remove.length ? inverse(bead.id, () => api.editLabels(bead.id, { add: remove, remove: add })) : null),
+      undo: () =>
+        add.length || remove.length
+          ? { call: () => api.editLabels(bead.id, { add: remove, remove: add }), optimistic: { labels: bead.labels } }
+          : null,
     })
   },
 
@@ -214,20 +320,23 @@ export const writes = {
       id: bead.id,
       call: () => api.keepIssue(bead.id),
       message: `${bead.short} kept, off the stale list for 30 days`,
+      saving: `Keeping ${bead.short}…`,
       optimistic: { updated: new Date().toISOString() },
     })
   },
 
-  /** re-dates a due bead; undo puts the old date back when there was one */
-  due(bead: BeadRef, due: string): Promise<WriteResult> {
+  /** re-dates a bead, or takes its date off with `null`; undo puts the old date back, or takes the new one off */
+  due(bead: BeadRef, due: string | null): Promise<WriteResult> {
     const before = bead.due
-    const guess = guessDue(due, new Date())
+    const guess = due === null ? null : guessDue(due, new Date())
     return run({
       id: bead.id,
       call: () => api.setDue(bead.id, due),
-      message: `${bead.short} due ${due}`,
-      ...(guess ? { optimistic: { due: guess } } : {}),
-      undo: () => (before ? inverse(bead.id, () => api.setDue(bead.id, before)) : null),
+      message: due === null ? `${bead.short} has no due date now` : `${bead.short} due ${due}`,
+      saving: due === null ? `Taking the date off ${bead.short}…` : `Saving: ${bead.short} due ${due}…`,
+      ...(due === null ? { optimistic: { due: null } } : guess ? { optimistic: { due: guess } } : {}),
+      undo: () =>
+        before === due ? null : { call: () => api.setDue(bead.id, before), optimistic: { due: before } },
     })
   },
 
@@ -240,9 +349,13 @@ export const writes = {
         const issue = (answer as { issue: api.Issue }).issue
         return `Filed ${shortOf(issue.id)}${issue.labels.length ? ` as ${issue.labels.join(' + ')}` : ''}`
       },
+      saving: 'Filing it…',
       undo: (answer) => {
         const id = (answer as { issue: api.Issue }).issue.id
-        return inverse(id, () => api.deleteIssue(id))
+        return { call: async () => {
+          await api.deleteIssue(id)
+          void refresh(id)
+        } }
       },
     })
   },
@@ -254,16 +367,14 @@ export const writes = {
   async markSeen(bead: Pick<BeadSummary, 'id' | 'reply' | 'wait'>): Promise<WriteResult> {
     if (!bead.reply) return { saved: false, message: 'no reply to mark', readOnly: false }
     if (boardIsReadOnly()) return { saved: false, message: 'Not saved: this board is read-only', readOnly: true }
-    patchBead(bead.id, { replySeen: true, ...(bead.wait === 'reply' ? { wait: null } : {}) })
+    const reply = bead.reply
     try {
-      await api.markSeen(bead.id, bead.reply.at)
+      await holding(bead.id, { replySeen: true, ...(bead.wait === 'reply' ? { wait: null } : {}) }, () => api.markSeen(bead.id, reply.at))
       return { saved: true, message: 'Seen', readOnly: false }
     } catch (error) {
       const result = failure(error)
       toasts.fail(`Could not store ${bead.id} as read: ${result.message}`)
       return result
-    } finally {
-      void queryClient.invalidateQueries({ queryKey: keys.board })
     }
   },
 }
