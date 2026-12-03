@@ -2,12 +2,26 @@
 // for this week, today on the right, then one column per week back to seven weeks and more. the
 // front page draws it beside the statement
 import type { BeadSummary } from './board-types'
+import type { Model } from './model'
 
 export type WaitKind = 'call' | 'reply' | 'talk'
 
 export interface Waiting {
   bead: BeadSummary
   kind: WaitKind
+}
+
+/**
+ * every bead that waits on you, as the lanes hold them, less the pinned ones: a bead he pinned is
+ * parked by his own choice (a collector nobody answers), so it never counts as having waited
+ */
+export function waitingOf(model: Pick<Model, 'wall'>): Waiting[] {
+  const as = (kind: WaitKind) => (bead: BeadSummary) => ({ bead, kind })
+  return [
+    ...[...model.wall.decide, ...model.wall.ask, ...model.wall.quick].map(as('call')),
+    ...model.wall.reply.map(as('reply')),
+    ...model.wall.talk.map(as('talk')),
+  ].filter((item) => item.bead.status !== 'pinned')
 }
 
 /** weeks drawn one by one before this week's days; older waits share the leftmost column */

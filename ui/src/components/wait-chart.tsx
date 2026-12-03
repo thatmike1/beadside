@@ -2,9 +2,8 @@
 // waited, today on the right: days for this week, weeks before it. the colours are the statement's own (calls, replies, talks),
 // so the headline is the legend. hover a tile for the bead, click it to read
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import type { BeadSummary } from '../board-types'
 import { NO_HOME, type Model } from '../model'
-import { COLUMN_LABELS, waitColumns, waitTakeaway, waitWords, type Waiting, type WaitKind } from '../wait-span'
+import { COLUMN_LABELS, waitColumns, waitingOf, waitTakeaway, waitWords, type Waiting, type WaitKind } from '../wait-span'
 import { StrandTip, type Tip } from './strands'
 
 /** rows of tiles a column grows to before the rest fold into a count above it, so the chart
@@ -17,17 +16,11 @@ let entered = false
 
 const KIND_WORDS: Record<WaitKind, string> = { call: 'wants your call', reply: 'an agent answered your note', talk: 'wants a talk first' }
 
-export function waitingOf(model: Model): Waiting[] {
-  const as = (kind: WaitKind) => (bead: BeadSummary) => ({ bead, kind })
-  return [
-    ...[...model.wall.decide, ...model.wall.ask, ...model.wall.quick].map(as('call')),
-    ...model.wall.reply.map(as('reply')),
-    ...model.wall.talk.map(as('talk')),
-  ]
-}
-
 export function WaitChart({ model, onOpen }: { model: Model; onOpen: (id: string) => void }) {
   const [tip, setTip] = useState<Tip | null>(null)
+  // one tab stop for the whole chart, arrows inside it: the lanes carry the same beads, so the
+  // tiles never stand between the keyboard and the lanes
+  const [focusId, setFocusId] = useState<string | null>(null)
   const plot = useRef<HTMLDivElement>(null)
   const perRow = usePerRow(plot)
   const [settled] = useState(entered)
@@ -39,6 +32,21 @@ export function WaitChart({ model, onOpen }: { model: Model; onOpen: (id: string
   const waiting = waitingOf(model)
   if (!waiting.length) return null
   const columns = waitColumns(waiting, now)
+  const tiles = columns.flatMap((column) => (column.length > most ? column.slice(0, most) : column))
+  const stop = tiles.some((item) => item.bead.id === focusId) ? focusId : (tiles.at(-1)?.bead.id ?? null)
+  const onKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key]
+    const at = tiles.findIndex((item) => item.bead.id === stop)
+    let next: number | null = null
+    if (step !== undefined) next = Math.max(0, Math.min(tiles.length - 1, at + step))
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = tiles.length - 1
+    if (next === null) return
+    event.preventDefault()
+    const id = tiles[next]!.bead.id
+    setFocusId(id)
+    plot.current?.querySelector<HTMLElement>(`[data-tile="${CSS.escape(id)}"]`)?.focus()
+  }
 
   const show = (target: HTMLElement, item: Waiting) => {
     const box = target.getBoundingClientRect()
@@ -51,6 +59,7 @@ export function WaitChart({ model, onOpen }: { model: Model; onOpen: (id: string
       x: box.left + box.width / 2,
       y: below ? box.bottom : box.top,
       below,
+      since: waitWords(item.bead, now),
     })
   }
 
@@ -60,7 +69,7 @@ export function WaitChart({ model, onOpen }: { model: Model; onOpen: (id: string
         <b>How long it has waited</b>
         <span className="wait-takeaway">{waitTakeaway(waiting, now)}</span>
       </figcaption>
-      <div ref={plot} className="wait-plot" onMouseLeave={() => setTip(null)}>
+      <div ref={plot} className="wait-plot" role="group" aria-label="Everything that waits, oldest left; arrow keys move between them" onMouseLeave={() => setTip(null)} onKeyDown={onKey}>
         {columns.map((column, c) => {
           const shown = column.length > most ? column.slice(0, most) : column
           const more = column.length - shown.length
@@ -77,12 +86,17 @@ export function WaitChart({ model, onOpen }: { model: Model; onOpen: (id: string
                   key={item.bead.id}
                   type="button"
                   className={`wait-tile k-${item.kind}`}
+                  data-tile={item.bead.id}
+                  tabIndex={item.bead.id === stop ? 0 : -1}
                   style={{ ['--c' as string]: c, ['--j' as string]: j }}
                   aria-label={`${item.bead.title}, ${KIND_WORDS[item.kind]}, ${waitWords(item.bead, now)}`}
                   onClick={() => onOpen(item.bead.id)}
                   onMouseEnter={(e) => show(e.currentTarget, item)}
                   onMouseLeave={() => setTip(null)}
-                  onFocus={(e) => show(e.currentTarget, item)}
+                  onFocus={(e) => {
+                    setFocusId(item.bead.id)
+                    show(e.currentTarget, item)
+                  }}
                   onBlur={() => setTip(null)}
                 />
               ))}

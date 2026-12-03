@@ -66,6 +66,8 @@ export interface Tip {
   x: number
   y: number
   below: boolean
+  /** how long it has waited, where the tip sits on the waiting chart; else when it last moved */
+  since?: string
 }
 
 export function Strands({
@@ -360,7 +362,7 @@ export function StrandTip({ tip }: { tip: Tip }) {
       {stateText(bead) && <span className="tip-state">{stateText(bead)}</span>}
       <small>
         <span className={`tip-kind k-${kind}`}>{wait && kind !== 'moving' ? wait.note : KIND_WORDS[kind]}</span>
-        {tip.home}, moved {ago(activity(bead))}
+        {tip.home}, {tip.since ?? `moved ${ago(activity(bead))}`}
         {bead.pictureTotal > 1 ? `, ${plural(bead.pictureTotal, 'picture')}` : ''}
       </small>
     </div>,

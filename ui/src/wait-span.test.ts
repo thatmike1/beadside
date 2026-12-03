@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fakeBead } from './test-beads'
-import { COLUMN_LABELS, columnOf, daysWaited, waitColumns, waitTakeaway, waitWords, type Waiting } from './wait-span'
+import { COLUMN_LABELS, columnOf, daysWaited, waitColumns, waitingOf, waitTakeaway, waitWords, type Waiting } from './wait-span'
 
 const now = Date.parse('2026-12-03T15:00:00')
 const at = (iso: string) => fakeBead(iso, { waitAt: iso, waitFrom: 'asked' })
@@ -68,5 +68,16 @@ describe('waiting by day', () => {
       ),
     ).toBe('1 came in today; the oldest call has waited 3 weeks.')
     expect(waitTakeaway([{ bead: at('2026-12-01T09:00:00'), kind: 'talk' }], now)).toBe('Nothing new today; the oldest talk has waited 2 days.')
+  })
+})
+
+describe('what the chart counts', () => {
+  it('leaves a pinned bead out of the chart and its sentence, wherever its lane keeps it', () => {
+    const pinned = fakeBead('collector', { status: 'pinned', waitAt: '2026-10-01T09:00:00', waitFrom: 'filed' })
+    const fresh = at('2026-12-03T09:00:00')
+    const wall = { decide: [], ask: [], quick: [], reply: [], try: [], talk: [pinned, fresh] }
+    const waiting = waitingOf({ wall })
+    expect(waiting.map((w) => w.bead.id)).toEqual([fresh.id])
+    expect(waitTakeaway(waiting, now)).not.toMatch(/weeks/)
   })
 })
