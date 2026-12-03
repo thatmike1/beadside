@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { pictureUrl } from '../api'
 import type { PictureRef } from '../board-types'
 import { ago } from '../format'
+import { useLayer } from '../layers'
 
 interface Shown {
   pictures: PictureRef[]
@@ -26,14 +27,22 @@ export function LightboxProvider({ children, onOpenBead }: { children: ReactNode
   }, [])
   const api = useMemo(() => ({ show }), [show])
 
+  useLayer('lightbox', shown !== null)
   useEffect(() => {
     if (!shown) return
+    // the lightbox is the topmost layer: its keys stop here, so nothing behind it moves
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation()
+        event.preventDefault()
         setShown(null)
-      } else if (event.key === 'ArrowRight') setShown((s) => s && { ...s, index: (s.index + 1) % s.pictures.length })
-      else if (event.key === 'ArrowLeft') setShown((s) => s && { ...s, index: (s.index - 1 + s.pictures.length) % s.pictures.length })
+      } else if (event.key === 'ArrowRight') {
+        event.stopPropagation()
+        setShown((s) => s && { ...s, index: (s.index + 1) % s.pictures.length })
+      } else if (event.key === 'ArrowLeft') {
+        event.stopPropagation()
+        setShown((s) => s && { ...s, index: (s.index - 1 + s.pictures.length) % s.pictures.length })
+      }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)

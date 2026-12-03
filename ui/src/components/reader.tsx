@@ -20,6 +20,7 @@ import { Reveal } from './reveal'
 import { KitList, shippedText, TryFacts } from './try-kit'
 import { Manage } from './reader-manage'
 import { useMotion } from '../settings'
+import { useLayer } from '../layers'
 
 /** reply marks already sent this page, so a double mount never posts twice */
 const marked = new Set<string>()
@@ -37,6 +38,8 @@ export function Reader({
   onOpen: (id: string) => void
   onHome: (id: string) => void
 }) {
+  // the reader sits over the view: the view's own keys stay quiet while it is open
+  useLayer('reader', true)
   const { data, error, isLoading } = useDetail(id)
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {

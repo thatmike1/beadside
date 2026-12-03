@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Maxed } from '../route'
 import { effectiveMotion } from '../settings'
+import { useLayer } from '../layers'
 
 const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)'
 const RADIUS = 14
@@ -46,6 +47,7 @@ export function MaxPanel({
   const backdrop = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const leaving = useRef(false)
+  useLayer('max', true)
 
   // the page under the panel stays where it was and does not scroll
   useEffect(() => {

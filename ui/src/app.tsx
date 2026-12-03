@@ -8,8 +8,9 @@ import { LightboxProvider } from './components/lightbox'
 import { Reader } from './components/reader'
 import { SettingsButton } from './components/settings-panel'
 import { ToastHost } from './components/toast-host'
+import { isTyping, topLayer } from './layers'
 import { buildModel } from './model'
-import { useRoute, type Maxed } from './route'
+import { resolveLegacy, useRoute, type Maxed } from './route'
 import { seenHold, useSeenHold } from './seen-hold'
 import { Front } from './views/front'
 import { HomeView } from './views/home'
@@ -36,6 +37,13 @@ export function App() {
     for (const lane of data?.lanes ?? []) document.documentElement.style.setProperty(`--lane-${lane.label}`, lane.color)
   }, [data?.lanes])
 
+  // a link in master's form (`#<short id>`, `#<full id>`) opens its bead in the reader, and the
+  // address takes this board's form in place, so back does not land on it again
+  useEffect(() => {
+    if (!route.legacy || !data) return
+    go({ bead: resolveLegacy(route.legacy, data.beads.map((b) => b.id), data.repo) }, { replace: true })
+  }, [route.legacy, data, go])
+
   // a new view starts at its top
   useEffect(() => {
     window.scrollTo({ top: 0 })
@@ -54,21 +62,27 @@ export function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      const typing = isTyping(target)
+      // the lightbox and the settings panel close themselves; under them nothing else moves
+      const top = topLayer()
       if (event.key === 'Escape') {
+        if (top === 'lightbox' || top === 'settings') return
         if (typing && target !== searchBox.current) {
           ;(target as HTMLElement).blur()
           return
         }
-        if (route.bead) go({ bead: null })
+        // one layer per press, topmost first: the reader, the search words, a maximized panel
+        if (top === 'reader') go({ bead: null })
         else if (route.q || draft) {
           setDraft('')
           go({ q: '' })
           searchBox.current?.blur()
-        } else if (route.max) restore()
+        } else if (top === 'max' || route.max) restore()
         return
       }
       if (typing || event.ctrlKey || event.metaKey || event.altKey) return
+      // nothing types into a search box hidden under the lightbox, the settings or a maximized panel
+      if (top === 'lightbox' || top === 'settings' || top === 'max') return
       // the run-through owns its keys (1 2 3 s j k)
       if (route.view === 'try' && !route.q && event.key !== '/') return
       if (event.key === '/') {

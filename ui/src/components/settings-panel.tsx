@@ -12,6 +12,7 @@ import {
   type RangeControl,
   type Settings,
 } from '../settings'
+import { isTop, useLayer } from '../layers'
 
 export function SettingsButton() {
   const [open, setOpen] = useState(false)
@@ -23,6 +24,22 @@ export function SettingsButton() {
     setOpen(false)
     if (refocus) trigger.current?.focus()
   }
+
+  useLayer('settings', open)
+  // escape closes the panel wherever focus fell: "Back to defaults" disables itself on a press and
+  // focus drops to the page, out of the panel. it listens before everything behind the panel
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !isTop('settings')) return
+      event.preventDefault()
+      event.stopPropagation()
+      setOpen(false)
+      trigger.current?.focus()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -59,12 +76,6 @@ export function SettingsButton() {
         aria-label="Settings"
         data-open={open || undefined}
         inert={!open || undefined}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.stopPropagation()
-            close(true)
-          }
-        }}
         onBlur={(event) => {
           // tabbing out of the panel closes it, like any popover
           const next = event.relatedTarget as Node | null
@@ -102,7 +113,17 @@ function Panel({ onClose }: { onClose: () => void }) {
         </section>
       ))}
       <footer className="settings-foot">
-        <button type="button" className="press settings-reset" disabled={!changed} onClick={resetSettings}>
+        <button
+          type="button"
+          className="press settings-reset"
+          disabled={!changed}
+          onClick={(event) => {
+            // the button disables itself: focus goes to the panel's first control, not the page
+            const panel = event.currentTarget.closest<HTMLElement>('.settings-panel')
+            resetSettings()
+            panel?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true })
+          }}
+        >
           <RotateCcw size={14} strokeWidth={2.5} aria-hidden="true" />
           Back to defaults
         </button>
