@@ -8,6 +8,7 @@ import { writes, type WriteResult } from '../writes'
 import type { BeadSummary } from '../board-types'
 import { useLightbox } from '../components/lightbox'
 import { VerdictNote } from '../components/reader'
+import { KitList, shippedText, TryFacts } from '../components/try-kit'
 import { ago, plural } from '../format'
 import { useHeldList } from '../held-list'
 import { HomeIcon } from '../home-mark'
@@ -26,6 +27,8 @@ const VERDICTS: { value: Verdict; label: string; key: string; className: string 
 ]
 
 const VERDICT_MARK: Record<Verdict, string> = { works: '✓', broken: '✗', cant: '?', skip: '→' }
+
+const VERDICT_WORD: Record<'works' | NoteVerdict, string> = { works: 'Works', broken: 'Still broken', cant: 'Couldn’t check' }
 
 /** how long a given verdict shows on its bead before the next one comes up */
 const MOVE_ON_MS = 450
@@ -50,7 +53,9 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
   // verdicts on their way: bd takes seconds per verdict, so the run moves on at once and the
   // write finishes behind it. a failed one loses its mark and keeps its note for another go
   const [inFlight, setInFlight] = useState<Record<string, true>>({})
-  const [failures, setFailures] = useState<Record<string, { result: WriteResult; verdict: NoteVerdict | null; note: string }>>({})
+  const [failures, setFailures] = useState<
+    Record<string, { result: WriteResult; verdict: NoteVerdict | null; sent: 'works' | NoteVerdict; note: string }>
+  >({})
   const box = useRef<HTMLTextAreaElement>(null)
   const found = tries.findIndex((b) => b.id === currentId)
   const index = found >= 0 ? found : 0
@@ -104,7 +109,7 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
       clearTimeout(moving)
       const back = step.verdict === 'works' ? null : step.verdict
       setGiven(({ [bead.id]: _, ...rest }) => rest)
-      setFailures((f) => ({ ...f, [bead.id]: { result, verdict: back, note: step.note ?? '' } }))
+      setFailures((f) => ({ ...f, [bead.id]: { result, verdict: back, sent: step.verdict, note: step.note ?? '' } }))
       // still on it: put the note back where it was
       if (shownId.current === bead.id) {
         setAsking(back)
@@ -203,6 +208,13 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
         onHome={onHome}
         position={index + 1}
         total={tries.length}
+        elsewhere={Object.entries(failures)
+          .filter(([id]) => id !== current.id)
+          .map(([id, f]) => ({ id, title: tries.find((b) => b.id === id)?.title ?? id, verdict: f.sent, message: f.result.message }))}
+        onBack={(id) => {
+          const at = tries.findIndex((b) => b.id === id)
+          if (at >= 0) goTo(at)
+        }}
       />
     </div>
   )
@@ -226,7 +238,12 @@ function TryOne({
   onHome,
   position,
   total,
+  elsewhere,
+  onBack,
 }: {
+  /** verdicts on other checks that did not save after the run moved on */
+  elsewhere: { id: string; title: string; verdict: 'works' | NoteVerdict; message: string }[]
+  onBack: (id: string) => void
   bead: BeadSummary
   model: Model
   verdict: Verdict | undefined
@@ -253,8 +270,22 @@ function TryOne({
   const mark = model.markOf(bead.id)
   const kit = data?.tryKit
   const pictures = data?.pictures ?? bead.pictures
+  // never "shipped" with nothing after it: the kit's date, else the board's, else no label
+  const shipped = kit ? shippedText(kit) : bead.shipped ? shippedText({ shipped: bead.shipped, commit: null }) : null
   return (
     <article className="run-one">
+      {elsewhere.length > 0 && (
+        <div className="run-failed" role="alert">
+          {elsewhere.map((failure) => (
+            <p key={failure.id} className="write-notice refused">
+              Your {VERDICT_WORD[failure.verdict]} verdict on <b>{failure.title}</b> did not save: {failure.message}{' '}
+              <button type="button" className="link" onClick={() => onBack(failure.id)}>
+                Back to it
+              </button>
+            </p>
+          ))}
+        </div>
+      )}
       <div className="run-crumbs">
         <span className="quiet">
           {position} of {total}
@@ -263,7 +294,7 @@ function TryOne({
           <HomeIcon mark={mark} size="small" />
           {home?.title ?? 'No home yet'}
         </button>
-        <span className="quiet">shipped {ago(bead.waitAt)}</span>
+        {shipped && <span className="quiet">{shipped}</span>}
       </div>
       <h2 className="run-title">{kit?.title || bead.title}</h2>
       {kit?.title && kit.title !== bead.title && <p className="run-bead-title">{bead.title}</p>}
@@ -276,6 +307,7 @@ function TryOne({
       <div className={`run-body ${pictures.length ? 'has-pictures' : ''}`}>
         <div className="run-check">
           {isLoading && <p className="quiet">Reading the check…</p>}
+          {kit && <TryFacts kit={kit} />}
           {kit?.expect && (
             <p className="run-expect">
               <b>It works when</b> {kit.expect}
@@ -307,22 +339,7 @@ function TryOne({
               ))}
             </ol>
           )}
-          {kit && kit.kit.length > 0 && (
-            <ul className="kit">
-              {kit.kit.map((item, i) => (
-                <li key={i}>
-                  <span className="kit-label">{item.label}</span>
-                  {item.href ? (
-                    <a href={item.href} target="_blank" rel="noreferrer">
-                      {item.value}
-                    </a>
-                  ) : (
-                    <code>{item.value}</code>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+          {kit && <KitList items={kit.kit} />}
           {data && !kit && <p className="quiet">This bead has no check kit; its latest update says what to look at.</p>}
 
           <div className="verdicts">

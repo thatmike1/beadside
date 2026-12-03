@@ -17,6 +17,7 @@ import { NOTE_ASK, pressVerdict, type NoteVerdict } from '../verdict-step'
 import { useLightbox } from './lightbox'
 import { MarkdownText } from './markdown'
 import { Reveal } from './reveal'
+import { KitList, shippedText, TryFacts } from './try-kit'
 import { Manage } from './reader-manage'
 import { useMotion } from '../settings'
 
@@ -439,6 +440,7 @@ function NoteBox({ detail, clear, onClear, readOnly }: { detail: BeadDetail; cle
 
 function AskBlock({ detail, clear, readOnly }: { detail: BeadDetail; clear: boolean; readOnly: boolean }) {
   const ask = detail.ask!
+  const humanId = useSession().data?.human.id ?? null
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [result, setResult] = useState<WriteResult | null>(null)
@@ -469,6 +471,26 @@ function AskBlock({ detail, clear, readOnly }: { detail: BeadDetail; clear: bool
       </section>
     )
   }
+  // settled: answered before, or the bead closed. what was decided, read-only
+  if (!ask.live) {
+    return (
+      <section className="ask answered">
+        <h2>{ask.question}</h2>
+        {ask.answered ? (
+          <>
+            <p className="ask-answer">{ask.answered.by === humanId ? 'You answered' : 'Answered'}: {ask.answered.text}</p>
+            <p className="takeaway" title={fullDate(ask.answered.at)}>
+              {ask.answered.at ? `${ago(ask.answered.at)}. ` : ''}
+              {ask.closed ? 'The bead is closed.' : 'The next session acts on it and takes the question off.'}
+            </p>
+          </>
+        ) : (
+          <p className="takeaway">The bead closed before anyone answered. Reopen it to answer.</p>
+        )}
+      </section>
+    )
+  }
+  const clears = clearable.length > 0 && clear
   return (
     <section className="ask">
       <h2>{ask.question}</h2>
@@ -515,7 +537,11 @@ function AskBlock({ detail, clear, readOnly }: { detail: BeadDetail; clear: bool
         <button type="button" className="primary" disabled={!text.trim() || sending || readOnly} title={writeTitle(readOnly)} onClick={() => void send()}>
           {sending ? 'Answering…' : 'Answer'}
         </button>
-        <span className="quiet small">{readOnly ? READ_ONLY_WHY : 'Goes on as your note and marks the question answered.'}</span>
+        <span className="quiet small">
+          {readOnly
+            ? READ_ONLY_WHY
+            : `Goes on as your note and marks the question answered${clears ? `; ${clearable.join(', ')} comes off (the box under the note says so too)` : clearable.length ? `; ${clearable.join(', ')} stays on` : ''}.`}
+        </span>
       </div>
       <WriteNotice result={result} />
     </section>
@@ -551,9 +577,26 @@ function TryBlock({ detail, readOnly }: { detail: BeadDetail; readOnly: boolean 
       setAsking(null)
     }
   }
+  const shipped = shippedText(kit)
+  const head = [kit.app, shipped].filter(Boolean).join(', ')
+  // settled: closed, or handed back to agents. what came of it, read-only
+  if (!kit.live) {
+    return (
+      <section className="try settled">
+        {head && <p className="try-head">{head}</p>}
+        <h2>{kit.title}</h2>
+        <TryFacts kit={kit} />
+        <p className="takeaway">
+          {detail.summary.status === 'closed' ? 'The bead is closed; nothing to try here now.' : 'Not ready to try now: it is back with the agents.'}
+        </p>
+      </section>
+    )
+  }
   return (
     <section className="try">
+      {head && <p className="try-head">{head}</p>}
       <h2>{kit.title}</h2>
+      <TryFacts kit={kit} />
       {kit.expect && <p className="takeaway">Works when: {kit.expect}</p>}
       {kit.steps.length > 0 && (
         <ol className="steps">
@@ -565,22 +608,7 @@ function TryBlock({ detail, readOnly }: { detail: BeadDetail; readOnly: boolean 
           ))}
         </ol>
       )}
-      {kit.kit.length > 0 && (
-        <ul className="kit">
-          {kit.kit.map((item, index) => (
-            <li key={index}>
-              <span className="kit-label">{item.label}</span>
-              {item.href ? (
-                <a href={item.href} target="_blank" rel="noreferrer">
-                  {item.value}
-                </a>
-              ) : (
-                <code>{item.value}</code>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <KitList items={kit.kit} />
       <div className="chips">
         <button type="button" className="chip good" disabled={sending !== null || readOnly} title={writeTitle(readOnly)} onClick={() => void press('works')}>
           {sending === 'works' ? 'Closing…' : 'Works'}

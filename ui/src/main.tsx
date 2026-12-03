@@ -18,6 +18,7 @@ import './styles/search.css'
 import './styles/settings.css'
 import './styles/motion.css'
 import './styles/squircle.css'
+import './styles/round1-fixes.css'
 // applies the stored settings to the root before the first paint
 import './settings'
 
