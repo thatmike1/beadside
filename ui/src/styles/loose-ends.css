@@ -239,8 +239,3 @@
     grid-column: 1 / -1;
   }
 }
-@supports (corner-shape: squircle) {
-  .loose-row {
-    corner-shape: squircle;
-  }
-}

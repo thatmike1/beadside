@@ -414,12 +414,6 @@
   white-space: nowrap;
   rotate: -4deg;
 }
-@supports (corner-shape: squircle) {
-  .stamp {
-    border-radius: 14px;
-    corner-shape: squircle;
-  }
-}
 .done-stamp {
   margin-left: 0.4em;
   font-size: 0.56em;
@@ -455,12 +449,6 @@
   padding: 16px 18px 16px;
   border-radius: 16px;
   background: var(--reply-fill);
-}
-@supports (corner-shape: squircle) {
-  .note-sent {
-    border-radius: 22px;
-    corner-shape: squircle;
-  }
 }
 .sent-stamp {
   color: var(--reply);
