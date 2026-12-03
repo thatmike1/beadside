@@ -313,4 +313,56 @@ describe('writes', () => {
     expect(toasts.get()?.message).toBe('a not closed. It still has an open bead under it. Close or move that one first, then close this one.')
     expect(toasts.get()?.message).not.toMatch(/force/)
   })
+
+  describe('a refused write puts the screen back before its toast speaks', () => {
+    const cases: [string, () => Promise<unknown>][] = [
+      ['close', () => writes.close(ref)],
+      ['snooze', () => writes.snooze(ref)],
+      ['pin', () => writes.status(ref, 'pinned')],
+      ['priority', () => writes.priority(ref, 0)],
+      ['labels', () => writes.labels(ref, { add: ['house'], remove: ['needs-human'] })],
+      ['due', () => writes.due(ref, '+1w')],
+      ['due off', () => writes.due(ref, null)],
+      ['keep', () => writes.keep(ref)],
+      ['answer', () => writes.answer(ref, 'blue')],
+      ['seen', () => writes.markSeen(cached())],
+    ]
+    for (const [name, write] of cases) {
+      it(name, async () => {
+        const was = { ...cached() }
+        queryClient.setQueryData(keys.bead('demo-a'), { summary: { ...was } })
+        refuse = { status: 500, error: 'the store said no' }
+        const atToast: BeadSummary[] = []
+        const stop = toasts.subscribe(() => {
+          if (toasts.get()?.tone === 'error') atToast.push({ ...cached() })
+        })
+        await write()
+        stop()
+        expect(atToast.length).toBeGreaterThan(0)
+        expect(atToast[0]).toEqual(was)
+        expect(queryClient.getQueryData<{ summary: BeadSummary }>(keys.bead('demo-a'))!.summary).toEqual(was)
+      })
+    }
+
+    it('and so does a refused undo', async () => {
+      await writes.priority(ref, 0)
+      expect(cached().priority).toBe(0)
+      refuse = { status: 500, error: 'the store said no' }
+      await toasts.runUndo()
+      expect(cached().priority).toBe(0)
+    })
+
+    it('leaves a field another write moved since alone', async () => {
+      const wall = opening()
+      gate = wall.promise
+      refuse = { status: 500, error: 'the store said no' }
+      const failing = writes.priority(ref, 0)
+      await tick()
+      // a read lands while it saves, with a priority another tab set
+      queryClient.setQueryData<BoardPayload>(keys.board, (b) => b && { ...b, beads: [{ ...b.beads[0]!, priority: 3 }] })
+      wall.open()
+      await failing
+      expect(cached().priority).toBe(3)
+    })
+  })
 })

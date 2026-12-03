@@ -90,9 +90,51 @@ export function landed(id: string | null, answer: unknown): void {
   patchBead(id, waits)
 }
 
+/** what the board and the bead showed for the fields a patch is about to change */
+interface Before {
+  board: Partial<BeadSummary> | null
+  detail: Partial<BeadSummary> | null
+}
+
+const pick = (summary: BeadSummary | undefined, change: Partial<BeadSummary>): Partial<BeadSummary> | null => {
+  if (!summary) return null
+  const out: Record<string, unknown> = {}
+  for (const key of Object.keys(change)) out[key] = (summary as unknown as Record<string, unknown>)[key]
+  return out as Partial<BeadSummary>
+}
+
+const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b)
+
+/** keeps what the cached board and bead show for the fields `change` will patch */
+export function before(id: string, change: Partial<BeadSummary>): Before {
+  return {
+    board: pick(queryClient.getQueryData<BoardPayload>(keys.board)?.beads.find((b) => b.id === id), change),
+    detail: pick(queryClient.getQueryData<BeadDetail>(keys.bead(id))?.summary, change),
+  }
+}
+
+/**
+ * puts back what a failed write's patch replaced, field by field, where the cache still shows the
+ * patch: a field a read or another write has moved since is theirs and stays
+ */
+export function unpatchBead(id: string, change: Partial<BeadSummary>, prior: Before): void {
+  const back = (summary: BeadSummary, was: Partial<BeadSummary> | null): BeadSummary => {
+    if (!was) return summary
+    const out = { ...summary } as unknown as Record<string, unknown>
+    for (const [key, value] of Object.entries(change)) if (same(out[key], value)) out[key] = (was as Record<string, unknown>)[key]
+    return out as unknown as BeadSummary
+  }
+  queryClient.setQueryData<BoardPayload>(keys.board, (board) =>
+    board ? { ...board, beads: board.beads.map((b) => (b.id === id ? back(b, prior.board) : b)) } : board,
+  )
+  queryClient.setQueryData<BeadDetail>(keys.bead(id), (detail) => (detail ? { ...detail, summary: back(detail.summary, prior.detail) } : detail))
+}
+
 /**
  * holds `change` on bead `id` until `done` settles and the reads after it land. reads on their way
- * are cancelled first, so none that started before the write can land after the patch
+ * are cancelled first, so none that started before the write can land after the patch. a write
+ * that fails puts back what the patch replaced before it throws, so the failure toast never
+ * speaks over a screen that still shows the change
  */
 async function holding<T>(id: string | null, change: Partial<BeadSummary> | undefined, work: () => Promise<T>): Promise<T> {
   if (!id || !change) {
@@ -106,6 +148,7 @@ async function holding<T>(id: string | null, change: Partial<BeadSummary> | unde
   }
   // a read already on its way started before this write: it is dropped, and asked again after
   await Promise.all([queryClient.cancelQueries({ queryKey: keys.board }), queryClient.cancelQueries({ queryKey: keys.bead(id) })])
+  const prior = before(id, change)
   const release = hold(id, change)
   patchBead(id, change)
   try {
@@ -113,10 +156,14 @@ async function holding<T>(id: string | null, change: Partial<BeadSummary> | unde
     release()
     landed(id, answer)
     return answer
+  } catch (error) {
+    // nothing changed in the store: the screen goes back to what it showed before the click
+    release()
+    unpatchBead(id, change, prior)
+    throw error
   } finally {
-    // the write answered (or failed: then nothing changed in the store). the held change goes, so
-    // no read lays a guess over the truth from here on; a read still on its way started before the
-    // answer, and the refresh cancels it and asks again. until that lands the cache keeps the patch
+    // the held change goes, so no read lays a guess over the truth from here on; a read still on
+    // its way started before the answer, and the refresh cancels it and asks again
     release()
     void refresh(id)
   }
