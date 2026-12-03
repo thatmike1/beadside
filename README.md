@@ -1,8 +1,6 @@
 # beadside
 
-Local web reader for a [beads](https://github.com/gastownhall/beads) backlog. It opens on an inbox of what you can clear in one action. Index on the left with sections and lanes, and the selected bead always open on the right with its Markdown-rendered description, notes, comments, sessions, and linked notes. Sending a note from the composer appends a comment under your own author id and can flag the bead so your coding agent reads it first on its next run. Search covers ids, titles, descriptions, notes and comments, on the board and from a terminal.
-
-![beadside](docs/screenshot.png)
+Local web reader for a [beads](https://github.com/gastownhall/beads) backlog. It opens on a front page that answers one question, what waits on you: a sentence that counts it, three lanes (calls only you can make, replies from your agents, things to talk through first), and beside them every open bead drawn as one thread per home. A click opens the bead in a reader beside the page: its latest update first, then what it is, its pictures, any question an agent left, a note box, and earlier updates. A note you send is a comment under your own author id and can flag the bead so your coding agent reads it first on its next run. Search covers ids, titles, descriptions, notes and comments, on the board and from a terminal.
 
 Formerly bd-board. The old names still work: `bd-board` runs the same CLI (it prints a one-line notice on stderr), a `.bd-board.json` loads when no `.beadside.json` exists, and `beadside stop` and `status` still find a board started under the old name. `systemd/install.sh` retires an old `bd-board.service`.
 
@@ -68,31 +66,31 @@ Same ranking as the board's search box; see `docs/api.md` for the result shape.
 | `--no-open` | `false` | do not open default browser on start |
 | `--read-only` | `false` | refuse every write before `bd` runs, to show the board safely; the page says why a write did not save |
 
-## inbox, board and stale
+## what the board shows
 
-The board opens on the **inbox**, which holds only what one action clears:
+The **front page** opens with a sentence counting what waits on you, then three lanes:
 
-- **replies**: beads where an agent commented after your latest note and you have not opened the bead since. A reply you open holds its place while it is open, then drops to the bottom of replies, dimmed and marked read, and leaves on the next reload or view switch, so skimming several in a row does not eat the list. The seen markers live in bd's key-value store (`bd kv`), not in the browser, so two boards over clones of the same beads database (a desktop and a server you read from the phone) share them once `bd sync` has run on both. See `docs/api.md` for the key scheme
-- **answered, closed**: a closed bead lands here only when you commented on it and an agent replied or the bead closed after your comment, so an answer that came with the close is not lost. The row says who replied, that it closed and the close reason; it clears like a reply, by opening it, and a closed bead whose answer is older than 14 days stays out. A bead you close from beadside counts as read
-- beads carrying an **inbox label** (`inbox.labels`, by default the labels a note offers to clear)
+- **Decide**: beads carrying an inbox label (`inbox.labels`, by default the labels a note offers to clear), beads with an open question (see questions on beads) and quick jobs (see quick jobs)
+- **Replies**: beads where an agent commented after your latest note and you have not opened the bead since. A reply you open stays in the lane for the rest of the visit, dimmed and marked read, so reading several in a row does not reshuffle the list, and the lane's count leaves it out. The seen markers live in bd's key-value store (`bd kv`), not in the browser, so two boards over clones of the same beads database (a desktop and a server you read from the phone) share them once `bd sync` has run on both. See `docs/api.md` for the key scheme
+- **Talk first**: beads carrying a waiting label (`waiting.labels`) that is not an inbox label
+
+Beside the lanes, one column switches between **Strands**, every open bead as a thread per home (its parent epic) grouped by lane, and **What moved**, the week's activity by day. Any lane, or the column, maximizes to fill the window.
+
+The masthead holds the other views: **Pictures**, **Thoughts** (see thoughts), **ready to try** (see ready to try) and search.
+
+**Loose ends**, linked under the front page's sentence, holds two short lists:
+
 - **due**: overdue or due within 7 days (`due_at`), each with one-click re-dates (`+1w`, `+2w`, a date)
-- **stale**: three stale beads a day wanting a verdict. The day's three are drawn in an order seeded by the date and held for that day in `bd kv`, so a bead you settle is not replaced until tomorrow and every synced board shows the same three
+- **stale**: three beads a day untouched for 30+ days (`updated_at`), wanting a verdict. The day's three are drawn in an order seeded by the date and held for that day in `bd kv`, so a bead you settle is not replaced until tomorrow and every synced board shows the same three. Parked, pinned and thought beads never go stale. Each stale row offers **keep** (stamps `kept_at=<day>` into the bead's metadata, which moves `updated_at` so it leaves the list for 30 days), **snooze 4w** (`bd defer --until +4w`) and **close** (closes it with the reason "stale, closed from beadside")
 
-An emptied inbox says so. `b` switches to the **board**, the lanes as before, and `o` to **stale**: every open bead untouched for 30+ days (`updated_at`), oldest first. Parked, pinned and thought beads never go stale. Each stale row offers:
-
-- **keep**: stamps `kept_at=<day>` into the bead's metadata, which moves `updated_at` so it leaves the filter for 30 days
-- **snooze 4w**: `bd defer --until +4w`
-- **close**: closes it with the reason "stale, closed from beadside"
-
-The detail pane lists the bead's links grouped by kind and direction, headed as `bd show` heads them (parent, children, depends on, blocks, related, discovered from, discovered, superseded by, supersedes); bd's `related` and `relates-to` share one group. A click opens the linked bead.
+The reader lists the bead's links (parent, children, depends on, blocks, related and the rest, as `bd show` names them); a click opens the linked bead. Its manage column changes status, priority, due date and labels.
 
 ## reading a comment thread
 
-Comments read oldest first by default; the toggle beside the comments heading flips the order and is remembered per browser. Every date in the detail pane and on inbox rows shows how long ago it was on hover ("2 days ago").
+The reader puts the latest update at the top and the earlier ones under the note box, newest first.
 
-- **headlines**: a long comment shows only its headline and folds the rest behind **more**, open for the rest of the visit. The headline is the comment's first line. When that line runs past about two rows, which is how a comment written as one paragraph looks, it is the first sentence instead, cut at a word with an ellipsis if even that runs long. Short comments, and comments that open with a code block or a table, read whole. A search hit inside a folded comment opens it
-- **replies**: agent comments written after your latest note carry a **reply** tag, so the answer stands apart from older status updates. This is the same reading as the inbox's replies section
-- **read marker**: once your note flag (`note.addLabel`) comes off, your latest note says who read it and when, "read by Claude, 20 Oct 11:04". The source is bd's audit events (`bd history <id> --events`), which record each label removal with its actor and time. That table belongs to the clone that made the change: `bd sync` brings the label change across but not the event, so a board over a second clone (a server you read from a phone) has no record. There, and for a note sent without the flag, the marker falls back to the first agent comment after the note and says "answered by" in an outlined tag; hover tells which source it came from. Dolt's commit history is no help here, since its snapshots carry neither labels nor the actor
+- **headlines**: a long comment shows only its headline, with a chevron that says how many more words it holds and grows it open. The headline is the comment's first line. When that line runs past about two rows, which is how a comment written as one paragraph looks, it is the first sentence instead, cut at a word with an ellipsis if even that runs long. Short comments, and comments that open with a code block or a table, read whole
+- **read marker**: once your note flag (`note.addLabel`) comes off, your latest note says who read it and when, "read by Claude, 20 Oct 11:04". The source is bd's audit events (`bd history <id> --events`), which record each label removal with its actor and time. That table belongs to the clone that made the change: `bd sync` brings the label change across but not the event, so a board over a second clone (a server you read from a phone) has no record. There, and for a note sent without the flag, the marker falls back to the first agent comment after the note and says "answered by"; hover tells which source it came from. Dolt's commit history is no help here, since its snapshots carry neither labels nor the actor
 
 ### the headline convention
 
@@ -112,15 +110,7 @@ The headline is for the human skimming the board, so it skips ids, hashes and pa
 
 ## works with no config
 
-Out of the box with no configuration file, beadside displays a complete board over any beads backlog:
-- single open section containing all active beads, grouped hierarchically by epic and by project labels shared across 2+ beads
-- pinned beads (bd's `pinned` status, open indefinitely) in a strip at the top
-- deferred beads parked in their own section
-- recently closed section showing the last twelve resolved items
-- right pane detail view with descriptions, issue notes, and comment threads
-- an inbox with agent replies, due dates and stale beads, and a stale filter
-- quick capture (`/`) to file new beads directly into your backlog
-- full keyboard navigation
+With no configuration file, beadside still shows a whole board over any beads backlog: the strands group every open bead by its parent epic, What moved, search, Pictures for images inside the repo, the reader with its note box and manage column, and Loose ends. The lanes on the front page fill once the config names the labels that mean "waiting on you".
 
 ## designing labels for the board
 
@@ -136,7 +126,7 @@ Example vocabularies:
 
 ### waiting flag
 
-A flag label such as `needs-human`. Your coding agent adds this label when the next step requires human input or an architectural decision. The board pins these beads to a dedicated section at the very top.
+A flag label such as `needs-human`. Your coding agent adds this label when the next step requires human input or an architectural decision. Beads carrying it land in the front page's lanes: Decide when it is also an inbox label, Talk first when it is not.
 
 ### note flag
 
@@ -144,11 +134,11 @@ A flag label such as `human-note`. When you submit a note from the board's compo
 
 ### inbox labels
 
-`inbox.labels` names the labels that put a bead in the inbox. Leave the block out and the inbox takes `note.offerToClear`, the labels one note settles. Keep slower labels, such as one asking for a conversation first, out of it: they stay in the waiting section.
+`inbox.labels` names the labels that put a bead in Decide, a call you settle in one action. Leave the block out and it takes `note.offerToClear`, the labels one note settles. Keep slower labels, such as one asking for a conversation first, out of it: as waiting labels they land in Talk first.
 
-### thoughts drawer
+### thoughts
 
-A label such as `idea` for raw captures that should not clutter your active backlog. Beads carrying this label stay in a dedicated thoughts drawer and are excluded from lane counts. Set `capture.labels` to `["idea"]` and quick capture files every new bead there.
+A label such as `idea` for raw captures that should not clutter your active backlog. Beads carrying this label stay in the Thoughts view, split into what you wrote and what an agent filed, and are left out of the strands. Set `capture.labels` to `["idea"]` and quick capture files every new bead there.
 
 ### questions on beads
 
@@ -158,7 +148,7 @@ An agent can leave a question on a bead for you to answer, in the bead's metadat
 "asks": { "key": "ask", "title": "decisions", "note": "the hub asked, answer here" }
 ```
 
-The agent writes the question whole, with `bd update <id> --metadata @ask.json` and a file like `{"ask": {"question": "apply or pass?", "options": [{"k": "apply", "sub": "one interview"}, {"k": "pass"}], "lean": "apply", "why": "..."}}`. `title`, `due`, `first_raised`, `last_raised` and `days_raised` are optional. The board then shows the question as a card pinned above the description, and lists every open one in a section at the top of the inbox, the longest asked first. Picking an option fills the answer box; answering sends the same note the note box sends (your author id, the note flag) and stamps the question `answered`, so it shows as answered and waiting for a session rather than open. The agent that acts on the answer removes the question with `bd update <id> --unset-metadata ask` and takes the note flag off. Closed beads drop out. Another local page can read and answer questions through its own server with `GET /api/asks` and `POST /api/issues/<id>/ask/answer` (see `docs/api.md`).
+The agent writes the question whole, with `bd update <id> --metadata @ask.json` and a file like `{"ask": {"question": "apply or pass?", "options": [{"k": "apply", "sub": "one interview"}, {"k": "pass"}], "lean": "apply", "why": "..."}}`. `title`, `due`, `first_raised`, `last_raised` and `days_raised` are optional. The reader then shows the question as a card under the bead's pictures, and the bead waits in Decide until it is answered. Picking an option fills the answer box; answering sends the same note the note box sends (your author id, the note flag) and stamps the question `answered`, so it shows as answered and waiting for a session rather than open. The agent that acts on the answer removes the question with `bd update <id> --unset-metadata ask` and takes the note flag off. Closed beads drop out. Another local page can read and answer questions through its own server with `GET /api/asks` and `POST /api/issues/<id>/ask/answer` (see `docs/api.md`).
 
 ### ready to try
 
@@ -168,17 +158,17 @@ A bead whose work has shipped and where the only thing left is you looking at it
 "tryIt": { "label": "try-it", "key": "try", "title": "ready to try" }
 ```
 
-The shipping agent labels the bead and stores the check with `bd update <id> --metadata @try.json --add-label try-it`, from a file like `{"try": {"title": "Drag the reader sheet on your phone", "app": "reader", "where": "phone", "why": "real touch gestures cannot be checked headless", "expect": "the sheet follows an early drag", "steps": [{"id": "drag", "title": "Start dragging as the sheet opens"}], "kit": [{"type": "link", "label": "open the reader", "href": "https://..."}]}}`. `verified`, `shipped`, `minutes` and `kit` are optional; kit items are `spec`, `copy`, `link`, `path`, `qr` and `image`. The board lists every check under its own view, `r` (**ready to try**, grouped by `app`), never in the inbox, the waiting section or the stale filter, and shows the check pinned above the description with three buttons:
+The shipping agent labels the bead and stores the check with `bd update <id> --metadata @try.json --add-label try-it`, from a file like `{"try": {"title": "Drag the reader sheet on your phone", "app": "reader", "where": "phone", "why": "real touch gestures cannot be checked headless", "expect": "the sheet follows an early drag", "steps": [{"id": "drag", "title": "Start dragging as the sheet opens"}], "kit": [{"type": "link", "label": "open the reader", "href": "https://..."}]}}`. `verified`, `shipped`, `minutes` and `kit` are optional; kit items are `spec`, `copy`, `link`, `path`, `qr` and `image`. The masthead counts them, and its **ready to try** view goes through them one at a time (keys `1`, `2`, `3`, `s` to skip, `j` and `k` to move); they stay out of the front page's lanes and the stale list. The reader shows the check too. Each check takes one of three verdicts:
 
 - **Works**: your comment saying it works, the bead closed, the label off
 - **Still broken**: your comment with what you saw, the note flag on, the label off; the bead goes back to normal agent work
 - **Couldn't check**: your comment with what stopped you, the note flag on, the label kept, so an agent fixes the obstacle
 
-The last two ask for a short note first. Every verdict is recorded under `try.last`. A check keeps no deadline: a due date it carried from before does not put it in the inbox. A deferred check (`bd defer`, with or without `--until`) leaves the ready-to-try view until it wakes, and its own page still takes a verdict. If a verdict is cut short after its comment, sending it again finishes it without a second comment, however much later; a Works that closed the bead but did not get the label off is finished by the board itself on its next read. Another local page can list and settle checks through its own server with `GET /api/tries` and `POST /api/issues/<id>/try/verdict` (see `docs/api.md`).
+The last two ask for a short note first. Every verdict is recorded under `try.last`. A check keeps no deadline: a due date it carried from before does not put it in Loose ends. A deferred check (`bd defer`, with or without `--until`) leaves the ready-to-try view until it wakes, and its own page still takes a verdict. If a verdict is cut short after its comment, sending it again finishes it without a second comment, however much later; a Works that closed the bead but did not get the label off is finished by the board itself on its next read. Another local page can list and settle checks through its own server with `GET /api/tries` and `POST /api/issues/<id>/try/verdict` (see `docs/api.md`).
 
 ### quick jobs
 
-A few minutes of manual work only you can do, with everything it needs already known, can sit with the calls on the front page. Turn it on with a `quickJobs` block (`label` defaults to `quick-job`):
+A few minutes of manual work only you can do, with everything it needs already known, can sit in Decide on the front page. Turn it on with a `quickJobs` block (`label` defaults to `quick-job`):
 
 ```json
 "quickJobs": { "label": "quick-job" }
@@ -334,7 +324,7 @@ stop its automatic sync separately with `systemctl --user disable --now beads-sy
 
 ## on a phone
 
-Below 760px wide the board shows one pane at a time: the list, and a tapped bead sliding over it. The back gesture returns to the list with its scroll position kept. The server only listens on `127.0.0.1`, so reach it from a phone through something that proxies to it, for example Tailscale:
+On a narrow screen the lanes stack, the masthead's tabs scroll sideways, and a tapped bead opens in a reader that covers the page; the back gesture closes it. The server only listens on `127.0.0.1`, so reach it from a phone through something that proxies to it, for example Tailscale:
 
 ```bash
 sudo tailscale serve --bg --https=1338 http://127.0.0.1:1338   # tailnet only
@@ -363,23 +353,18 @@ pnpm run e2e              # every write against a fresh bd store under ~/.cache/
 ## layout
 
 - `server/`: Node + Hono backend. `bd.ts` is the only place `bd` is executed; input arguments and IDs are validated before dispatch. `board.ts` turns the export into the board's summaries and a bead's detail, `pictures.ts` finds and serves the pictures beads point at, `search.ts` is the search shared by the route and the cli, `authors.ts` reads comment authors.
-- `ui/`: Vite + React frontend. `api.ts` is the http client (reads as react-query hooks, one function per write), `writes.ts` the writes as views call them (toast, undo, refresh), `live.ts` the `/api/events` stream, `toasts.ts` the toast state, `loose-ends.ts` the due and stale rules, `model.ts` what the views derive from the board payload. `board-types.ts` holds the wire types the server shares.
-- `scripts/e2e.ts`: the end-to-end write check behind `pnpm run e2e`.
+- `ui/`: Vite + React frontend. `api.ts` is the http client (reads as react-query hooks, one function per write), `writes.ts` the writes as views call them (toast, undo, refresh), `live.ts` the `/api/events` stream, `toasts.ts` the toast state, `loose-ends.ts` the due and stale rules, `model.ts` what the views derive from the board payload, `settings.ts` the per-browser settings, `fill.ts` how a maximized lane sizes its columns. `views/` holds one file per page, `components/` the reader and the parts views share. `board-types.ts` holds the wire types the server shares.
+- `scripts/e2e.ts`: the end-to-end write check behind `pnpm run e2e`. `scripts/squircles.mjs` writes `ui/src/styles/squircle.css`, the squircle corners for Chromium and their Firefox stand-ins; run it with `node scripts/squircles.mjs` after changing a radius in it.
 - `docs/api.md`: HTTP contract between frontend and backend.
 
 ## keyboard
 
-- `i` / `b` / `o`: inbox, board, stale
-- `r`: ready to try, when the config has a `tryIt` block
-- `j` / `k` or `Down` / `Up`: move selection
-- `Enter`: focus note composer
-- `Esc`: leave note composer / blur
-- `c`: copy short issue ID
-- `n`: defer selected bead
-- `m`: close selected bead
-- `h` / `l`: fold / unfold section (board and inbox); a click on any section heading, or on the description heading of the open bead, folds it too
-- `s`: focus search; in the box `Up` / `Down` step through hits, `Enter` opens the hit and returns the keys to the list, `Esc` clears and puts the board back where it was
-- `/`: focus quick capture
-- `t`: switch between light and dark; the board starts in whichever your system prefers and remembers the switch
-- `f`: switch the body font between Figtree and Ubuntu; the choice is remembered per browser (`beadside:font`), and labels and code stay in JetBrains Mono
-- `?`: show or hide this list; the `?` button at the top of the index opens it too
+- `/`: focus search; any other key typed outside a text box starts a search too
+- `Esc`: close the reader, clear the search, or restore a maximized lane, in that order
+- `Ctrl+Enter`: send the note, answer or verdict note being written
+- in **ready to try**: `1` works, `2` still broken, `3` couldn't check, `s` skips, `j` / `k` move
+- in a picture's lightbox: `Left` / `Right` step, `Esc` closes
+
+## settings
+
+The sliders button at the end of the masthead opens per-browser settings (localStorage `beadside.settings`): grain on the paper, an optional colour behind the page and its strength, and how much moves (Full, Calm, Off; a system asking for reduced motion turns Full into Calm).
