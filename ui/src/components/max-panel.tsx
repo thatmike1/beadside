@@ -1,6 +1,6 @@
 // a part of the front page that takes the screen. it grows out of the box it sat in (the element
-// marked data-max-source with the same name) and shrinks back into it when the restore button is
-// pressed. escape and the back button restore at once: keyboard and history moves never animate.
+// marked data-max-source with the same name) and shrinks back into it when the restore button or
+// escape is pressed. a second escape during the shrink, and the back button, restore at once.
 // the grow is a clip-path reveal on the panel at its full size, so nothing inside reflows while
 // it plays, and the content fades in a beat behind the edge. it renders on the body: the view is
 // a size container, and a container holds fixed children inside itself
@@ -12,6 +12,11 @@ import { effectiveMotion } from '../settings'
 import { useLayer } from '../layers'
 
 const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)'
+
+// the panel on screen, so a key press can ask for the shrink the restore button plays
+let shrinkOnScreen: (() => boolean) | null = null
+/** plays the maximized panel's shrink and restores when it ends. false when no panel is up or one is already shrinking */
+export const shrinkMaxPanel = (): boolean => shrinkOnScreen?.() ?? false
 const RADIUS = 14
 
 function sourceInset(which: Maxed, panel: HTMLElement): string | null {
@@ -130,6 +135,20 @@ export function MaxPanel({
     close.onfinish = done
     shrink.current.push(close)
   }
+
+  const latestRestore = useRef(restore)
+  latestRestore.current = restore
+  useEffect(() => {
+    const ask = () => {
+      if (leaving.current || !alive.current) return false
+      latestRestore.current()
+      return true
+    }
+    shrinkOnScreen = ask
+    return () => {
+      if (shrinkOnScreen === ask) shrinkOnScreen = null
+    }
+  }, [])
 
   return createPortal(
     <>

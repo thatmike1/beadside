@@ -737,3 +737,35 @@ describe('manage drafts', () => {
     expect(host.querySelector('.manage input[aria-label="close reason"]')).toBeNull()
   })
 })
+
+describe('a maximized lane', () => {
+  const escape = () =>
+    act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+
+  it('shrinks back on escape the way its button does, and restores when the shrink ends', async () => {
+    await mount('#/?m=decide')
+    await until(() => !!document.querySelector('.max-panel'), 'the maximized lane')
+    const panel = document.querySelector<HTMLElement>('.max-panel')!
+    for (const animation of panel.getAnimations()) animation.finish()
+    await escape()
+    // the shrink is playing: the panel is still on screen
+    expect(document.querySelector('.max-panel')).toBe(panel)
+    expect(panel.getAnimations().length).toBeGreaterThan(0)
+    await act(async () => {
+      for (const animation of panel.getAnimations()) animation.finish()
+    })
+    await until(() => !document.querySelector('.max-panel'), 'the board back')
+    expect(window.location.hash).not.toContain('m=decide')
+  })
+
+  it('restores at once on a second escape while the shrink plays', async () => {
+    await mount('#/?m=decide')
+    await until(() => !!document.querySelector('.max-panel'), 'the maximized lane')
+    await escape()
+    expect(document.querySelector('.max-panel')).not.toBeNull()
+    await escape()
+    await until(() => !document.querySelector('.max-panel'), 'the board back')
+  })
+})

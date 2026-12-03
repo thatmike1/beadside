@@ -2,8 +2,9 @@
    both are fixed layers under the content, drawn once and never repainted while scrolling. the
    grain is noise pushed to black and white specks whose alpha grows away from the middle grey,
    so it adds texture without darkening the paper. its strength is --grain-o, set from settings.
-   only the page and the masthead over it carry grain: a surface with text on it (a lane, the
-   maximized panel) stays clean, since specks behind small type read as a faulty screen */
+   only the page, the masthead over it and the page around a maximized part carry grain: a
+   surface with text on it (a lane, the maximized panel) stays clean, since specks behind small
+   type read as a faulty screen */
 
 :root {
   --gutter: round(clamp(18px, 2.2vw, 56px), 1px);
@@ -59,30 +60,36 @@ body::after {
   opacity: var(--grain-o);
 }
 
-/* the masthead covers what scrolls under it, so it carries the same two layers, pinned to the
-   viewport like the page's, which line them up exactly with the paper below */
-.masthead {
+/* the masthead covers what scrolls under it, and the backdrop of a maximized part covers the
+   board, so each carries the same two layers, pinned to the viewport like the page's, which
+   lines them up exactly with the paper around them */
+.masthead,
+.max-backdrop {
   isolation: isolate;
 }
 .masthead::before,
-.masthead::after {
+.masthead::after,
+.max-backdrop::before,
+.max-backdrop::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
 }
-.masthead::before {
+.masthead::before,
+.max-backdrop::before {
   display: none;
   /* one attachment for every layer of the field: the shorthand would fix only the last */
   background-image: var(--field);
   background-attachment: fixed;
   opacity: var(--gradient-o);
 }
-:root:not([data-gradient='off']) .masthead::before {
+:root:not([data-gradient='off']) :is(.masthead, .max-backdrop)::before {
   display: block;
 }
-.masthead::after {
+.masthead::after,
+.max-backdrop::after {
   background: var(--grain-img) fixed;
   opacity: var(--grain-o);
 }

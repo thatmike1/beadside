@@ -249,13 +249,13 @@
 :root[data-maxed] {
   overflow: hidden;
 }
-/* the board under a maximized part steps back: veiled, still faintly there */
+/* around a maximized part the page itself shows: the paper, with the colour field and grain it
+   carries everywhere else (grain.css draws those two), and nothing of the board under it */
 .max-backdrop {
   position: fixed;
   z-index: 4;
   inset: var(--mast-h) 0 0 0;
-  background: color-mix(in srgb, var(--paper) 86%, transparent);
-  backdrop-filter: blur(6px);
+  background: var(--paper);
 }
 .max-panel {
   --pad: clamp(20px, calc(var(--room) * 1.6 / 100), 40px);

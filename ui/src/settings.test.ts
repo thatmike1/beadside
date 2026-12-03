@@ -34,9 +34,9 @@ describe('stored settings', () => {
     expect(dataset['grain']).toBe('fine')
   })
 
-  it('draw grain on the page and the masthead only, never on a surface with text on it', () => {
+  it('draw grain on the page, the masthead and the page around a maximized part, never on a surface with text on it', () => {
     const css = readFileSync(new URL('./styles/grain.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     const carriers = [...css.matchAll(/([^{}]+)\{[^{}]*var\(--grain-img\)[^{}]*\}/g)].flatMap((rule) => rule[1]!.split(',').map((s) => s.trim()))
-    expect(carriers.sort()).toEqual(['.masthead::after', 'body::after'])
+    expect(carriers.sort()).toEqual(['.masthead::after', '.max-backdrop::after', 'body::after'])
   })
 })

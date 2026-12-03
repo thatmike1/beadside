@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useBoard } from './api'
 import { useLive } from './live'
 import { LightboxProvider } from './components/lightbox'
+import { shrinkMaxPanel } from './components/max-panel'
 import { Reader } from './components/reader'
 import { SettingsButton } from './components/settings-panel'
 import { ToastHost } from './components/toast-host'
@@ -84,7 +85,10 @@ export function App() {
           setDraft('')
           go({ q: '' })
           searchBox.current?.blur()
-        } else if (top === 'max' || route.max) restore()
+        } else if (top === 'max' || route.max) {
+          // the same shrink the restore button plays; a second press while it plays restores at once
+          if (!shrinkMaxPanel()) restore()
+        }
         return
       }
       if (typing || event.ctrlKey || event.metaKey || event.altKey) return
