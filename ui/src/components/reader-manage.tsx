@@ -37,16 +37,23 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
   const verbs = statusVerbs(bead.status)
   const off = readOnly
 
-  const close = () => {
-    void writes.close(bead, reason.trim() || undefined)
+  const close = async () => {
+    const why = reason.trim()
     setClosing(false)
     setReason('')
+    const result = await writes.close(bead, why || undefined)
+    // refused: the reason he typed comes back with its form, unless he started another
+    if (!result.saved && why) {
+      setReason((now) => now || why)
+      setClosing(true)
+    }
   }
-  const addLabel = () => {
+  const addLabel = async () => {
     const value = label.trim()
     if (!validLabel(value) || bead.labels.includes(value)) return
     setLabel('')
-    void writes.labels(bead, { add: [value] })
+    const result = await writes.labels(bead, { add: [value] })
+    if (!result.saved) setLabel((now) => now || value)
   }
 
   return (
@@ -90,7 +97,7 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
             className="manage-sub"
             onSubmit={(e) => {
               e.preventDefault()
-              close()
+              void close()
             }}
           >
             <input
@@ -192,7 +199,7 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
               className="label-add"
               onSubmit={(e) => {
                 e.preventDefault()
-                addLabel()
+                void addLabel()
               }}
             >
               <input

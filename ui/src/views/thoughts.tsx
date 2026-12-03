@@ -5,6 +5,7 @@ import { Bot, PenLine } from 'lucide-react'
 import { useState } from 'react'
 import { useSession } from '../api'
 import { writes, type WriteResult } from '../writes'
+import { boxAfterSend } from '../reader-state'
 import { READ_ONLY_WHY, writeTitle } from '../read-only'
 import type { BeadSummary } from '../board-types'
 import { Entry } from '../components/entry'
@@ -32,12 +33,14 @@ export function ThoughtsView({ model, selected, onOpen }: { model: Model; select
   const capture = async () => {
     const title = text.trim()
     if (!title || sending || readOnly) return
+    // the box is ready for the next one at once; the toast says what it filed and offers undo
     setSending(true)
+    setText('')
     const answer = await writes.capture(title)
     setSending(false)
     setResult(answer)
-    // the toast says what it filed and offers undo; the box is ready for the next one
-    if (answer.saved) setText('')
+    // not filed: the thought comes back, ahead of anything typed since
+    if (!answer.saved) setText((now) => boxAfterSend(false, title, now, ' '))
   }
   const yours = model.thoughts.filter((b) => b.filedBy.kind === 'you' || b.filedBy.kind === 'via')
   const agents = model.thoughts.filter((b) => b.filedBy.kind === 'agent' || b.filedBy.kind === 'unsure')

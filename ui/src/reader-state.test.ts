@@ -51,5 +51,7 @@ describe('the note box after a send', () => {
   it('gives a failed note back ahead of anything typed since', () => {
     expect(boxAfterSend(false, 'first note', '')).toBe('first note')
     expect(boxAfterSend(false, 'first note', 'second thought')).toBe('first note\n\nsecond thought')
+    // a one-line box joins them on one line
+    expect(boxAfterSend(false, 'buy nails', 'and glue', ' ')).toBe('buy nails and glue')
   })
 })

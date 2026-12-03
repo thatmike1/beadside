@@ -71,7 +71,7 @@ export function Reader({
   return (
     <aside className="reader" aria-label="bead">
       <div className="reader-scroll" ref={scroller}>
-        <ReaderTop id={id} model={model} onClose={onClose} onHome={onHome} />
+        <ReaderTop key={id} id={id} model={model} onClose={onClose} onHome={onHome} />
         {summary && (
           <h1 className="reader-title">
             {summary.title}
@@ -657,7 +657,7 @@ function TryBlock({ detail, shown, readOnly }: { detail: BeadDetail; shown: Bead
           </button>
         ))}
       </div>
-      <VerdictNote asking={asking} note={note} onNote={setNote} box={box} onSend={() => asking && void press(asking)} onCancel={() => setAsking(null)} short={short} />
+      <VerdictNote asking={asking} note={note} onNote={setNote} box={box} onSend={() => asking && void press(asking)} onCancel={() => setAsking(null)} short={short} locked={sending !== null} />
       {readOnly && <p className="quiet small">{READ_ONLY_WHY}</p>}
       <WriteNotice result={result} />
     </section>
@@ -674,6 +674,7 @@ export function VerdictNote({
   onCancel,
   short,
   instant = false,
+  locked = false,
 }: {
   asking: NoteVerdict | null
   note: string
@@ -684,6 +685,8 @@ export function VerdictNote({
   short: string
   /** no grow: the run-through opens it from a key, many times a sitting */
   instant?: boolean
+  /** the verdict it belongs to is on its way: the words are sent, nothing more goes in */
+  locked?: boolean
 }) {
   // the last one asked keeps its words while the note folds away
   const last = useRef<NoteVerdict>('broken')
@@ -699,6 +702,7 @@ export function VerdictNote({
           ref={box}
           value={note}
           rows={2}
+          readOnly={locked}
           placeholder={NOTE_ASK[shown].placeholder}
           onChange={(e) => onNote(e.target.value)}
           onKeyDown={(e) => {

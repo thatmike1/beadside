@@ -35,7 +35,7 @@ export function askLive(questionLive: boolean, shown: Pick<BeadSummary, 'status'
 }
 
 /** what the note box holds once a send answers: nothing new when it saved, the note back first when not */
-export function boxAfterSend(saved: boolean, note: string, typedSince: string): string {
+export function boxAfterSend(saved: boolean, note: string, typedSince: string, between = '\n\n'): string {
   if (saved) return typedSince
-  return typedSince.trim() ? `${note}\n\n${typedSince}` : note
+  return typedSince.trim() ? `${note}${between}${typedSince}` : note
 }
