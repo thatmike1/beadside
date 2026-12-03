@@ -71,10 +71,11 @@ export function App() {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       const typing = isTyping(target)
-      // the lightbox and the settings panel close themselves; under them nothing else moves
+      // the lightbox, the settings panel and the reader's manage panel close themselves; under
+      // them nothing else moves
       const top = topLayer()
       if (event.key === 'Escape') {
-        if (top === 'lightbox' || top === 'settings') return
+        if (top === 'lightbox' || top === 'settings' || top === 'manage') return
         if (typing && target !== searchBox.current) {
           ;(target as HTMLElement).blur()
           return
@@ -92,8 +93,9 @@ export function App() {
         return
       }
       if (typing || event.ctrlKey || event.metaKey || event.altKey) return
-      // nothing types into a search box hidden under the lightbox, the settings or a maximized panel
-      if (top === 'lightbox' || top === 'settings' || top === 'max') return
+      // nothing types into a search box hidden under the lightbox, the settings, the manage panel or
+      // a maximized panel
+      if (top === 'lightbox' || top === 'settings' || top === 'manage' || top === 'max') return
       // the run-through owns its keys (1 2 3 s j k)
       if (route.view === 'try' && !route.q && event.key !== '/') return
       if (event.key === '/') {

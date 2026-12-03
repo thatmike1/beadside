@@ -1,10 +1,14 @@
 // everything about a bead you can change besides the note: status (close with a reason, snooze,
-// pin, reopen), priority, due, labels, and keep when it has gone stale. one quiet block in the
-// reader's side column, secondary to reading: small controls, no fills, a rule above it. every
-// change raises a toast, with undo where the write has an inverse
-import { useEffect } from 'react'
-import type { BeadDetail } from '../board-types'
+// pin, reopen), priority, due, labels, and keep when it has gone stale. it sits behind a gear in
+// the reader's top bar, so the reading column and the side column stay for reading. the panel
+// drops over the bead from the top bar and the bead underneath does not move, so his place in it
+// holds. every change raises a toast, with undo where the write has an inverse
+import { Settings as Cog, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { BeadDetail, BeadSummary } from '../board-types'
 import { dropDraft, peekDraft, sendDraft, useDraft } from './reader'
+import { fullDate } from '../format'
+import { isTop, useLayer } from '../layers'
 import { daysUntouched, isStale } from '../loose-ends'
 import type { Model } from '../model'
 import { READ_ONLY_WHY } from '../read-only'
@@ -26,22 +30,150 @@ export function statusVerbs(status: BeadDetail['summary']['status']): ('close' |
   return ['close', 'snooze', 'pin']
 }
 
-export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) {
-  const bead = model.byId.get(detail.summary.id) ?? detail.summary
+/** the draft keys Manage keeps for bead `id`: what is typed and not sent, and which form is open */
+const draftKeys = (id: string) => ({
+  reason: `close-reason:${id}`,
+  snooze: `snooze-until:${id}`,
+  label: `label:${id}`,
+  due: `due:${id}`,
+  panel: `manage-panel:${id}`,
+})
+
+/**
+ * the gear in the reader's top bar and the panel it opens. words typed in the panel and not sent
+ * outlive it as drafts, so the gear says when something waits behind it: shut by hand, or put back
+ * by a write that was refused while the panel was shut. a bead left with a form open and words in
+ * it comes back with the panel open on that form
+ */
+export function ManageGear({ id, detail, model }: { id: string; detail: BeadDetail | undefined; model: Model }) {
+  const bead = model.byId.get(id) ?? detail?.summary
+  const keys = draftKeys(id)
+  const [open, setOpen] = useState(() => peekDraft(keys.panel) !== '')
+  const gear = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const panelId = useId()
+  // opened by a press: focus goes into the panel. opened by coming back to a bead, it stays put
+  const pressed = useRef(false)
+  const [reason] = useDraft(keys.reason)
+  const [snooze] = useDraft(keys.snooze)
+  const [label] = useDraft(keys.label)
+  const [due] = useDraft(keys.due)
+  const [form] = useDraft(keys.panel)
+  // a bead the board does not know waits for its detail before the panel can show
+  const shown = open && Boolean(bead)
+  const waiting = !shown && Boolean(reason || snooze || label || due || form)
+
+  const shut = (refocus: boolean) => {
+    setOpen(false)
+    if (refocus) gear.current?.focus()
+  }
+
+  useLayer('manage', shown)
+  useEffect(() => {
+    if (!shown) return
+    if (pressed.current && !panel.current?.contains(document.activeElement)) {
+      // the first control that takes a press; on a read-only board none does, so the close button
+      const controls = [...(panel.current?.querySelectorAll<HTMLButtonElement | HTMLInputElement>('.manage-rows :is(button, input)') ?? [])]
+      const first = controls.find((el) => !el.disabled && !el.closest('fieldset[disabled]'))
+      ;(first ?? panel.current?.querySelector<HTMLElement>('.manage-shut'))?.focus({ preventScroll: true })
+    }
+    pressed.current = false
+    // escape with focus outside the panel (a write that answered took its button away, and focus
+    // fell to the page) still shuts it first. inside it the panel's own handler takes the key,
+    // after the fields that use escape themselves
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !isTop('manage')) return
+      if (panel.current?.contains(event.target as Node)) return
+      event.preventDefault()
+      event.stopPropagation()
+      shut(true)
+    }
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Element
+      if (panel.current?.contains(target) || gear.current?.contains(target)) return
+      // the toast a change raised, and its undo, belong to the panel's work
+      if (target.closest?.('.toast-host')) return
+      setOpen(false)
+    }
+    const leave = () => setOpen(false)
+    window.addEventListener('keydown', onKey, true)
+    document.addEventListener('pointerdown', outside)
+    window.addEventListener('popstate', leave)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('pointerdown', outside)
+      window.removeEventListener('popstate', leave)
+    }
+  }, [shown])
+
+  return (
+    <>
+      <button
+        ref={gear}
+        type="button"
+        className={`press manage-gear ${shown ? 'on' : ''} ${waiting ? 'waiting' : ''}`}
+        disabled={!bead}
+        aria-expanded={shown}
+        aria-controls={shown ? panelId : undefined}
+        aria-label={waiting ? 'Manage this bead, unsent changes wait in it' : 'Manage this bead'}
+        title={waiting ? 'Manage: something you typed here is not sent yet' : 'Manage: status, priority, due, labels'}
+        onClick={() => {
+          pressed.current = !shown
+          setOpen(!shown)
+        }}
+      >
+        <Cog size={16} strokeWidth={2.25} aria-hidden="true" />
+        {waiting && <span className="gear-wait">unsent</span>}
+      </button>
+      {shown && bead && (
+        <div
+          ref={panel}
+          id={panelId}
+          className="manage manage-panel"
+          role="dialog"
+          aria-label="Manage this bead"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return
+            event.preventDefault()
+            event.stopPropagation()
+            shut(true)
+          }}
+          onBlur={(event) => {
+            // tabbing out of the panel shuts it, like any popover; what was typed stays a draft
+            const next = event.relatedTarget as Node | null
+            if (next && !panel.current?.contains(next) && !gear.current?.contains(next)) setOpen(false)
+          }}
+        >
+          <header className="manage-head">
+            <h2>Manage</h2>
+            <button type="button" className="manage-shut" onClick={() => shut(true)} aria-label="Close the manage panel">
+              <X size={16} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          </header>
+          <Manage bead={bead} closeReason={detail?.closeReason ?? ''} model={model} />
+          <p className="manage-filed">
+            Filed {fullDate(bead.created)}
+            {bead.closed ? `, done ${fullDate(bead.closed)}` : ''}.
+          </p>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Manage({ bead, closeReason, model }: { bead: BeadSummary; closeReason: string; model: Model }) {
   const readOnly = model.board.readOnly
   // what is typed here and not sent is a draft by bead: another bead and back finds it. which of
   // the two forms under Status is open is kept the same way, so a refusal that answers after the
   // bead was left and opened again still brings its form back, and only one is ever open
-  const id = detail.summary.id
-  const reasonKey = `close-reason:${id}`
-  const snoozeKey = `snooze-until:${id}`
-  const panelKey = `manage-panel:${id}`
+  const id = bead.id
+  const { reason: reasonKey, snooze: snoozeKey, panel: panelKey } = draftKeys(id)
   const [reason, setReason] = useDraft(reasonKey)
   const [label, setLabel] = useDraft(`label:${id}`)
   const [panel, setPanel] = useDraft(panelKey)
   const closing = panel === 'close'
   const snoozing = panel === 'snooze'
-  // a form left open and empty is no draft: coming back finds it shut
+  // a form left open and empty is no draft: coming back, or opening the panel again, finds it shut
   useEffect(
     () => () => {
       const open = peekDraft(panelKey)
@@ -76,8 +208,7 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
   }
 
   return (
-    <section className="manage" aria-label="Change this bead">
-      <h2>Manage</h2>
+    <>
       {readOnly && <p className="manage-off">{READ_ONLY_WHY}</p>}
       <fieldset className="manage-rows" disabled={off}>
         <div className="manage-row">
@@ -99,7 +230,7 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
                     else if (verb === 'snooze') setPanel(snoozing ? '' : 'snooze')
                     else if (verb === 'pin') void writes.status(bead, 'pinned')
                     // a reopen's undo closes it again with the reason it had
-                    else void writes.status({ ...bead, closeReason: detail.closeReason }, 'open')
+                    else void writes.status({ ...bead, closeReason }, 'open')
                   }}
                 >
                   {VERB_LABEL[verb]}
@@ -262,7 +393,7 @@ export function Manage({ detail, model }: { detail: BeadDetail; model: Model }) 
           </div>
         )}
       </fieldset>
-    </section>
+    </>
   )
 }
 

@@ -3,10 +3,10 @@
 // while any layer is open over it. one fixed order everywhere, topmost first
 import { useEffect } from 'react'
 
-export type Layer = 'lightbox' | 'settings' | 'reader' | 'max'
+export type Layer = 'lightbox' | 'settings' | 'manage' | 'reader' | 'max'
 
 /** topmost first: what escape closes, one press at a time */
-export const LAYER_ORDER: readonly Layer[] = ['lightbox', 'settings', 'reader', 'max']
+export const LAYER_ORDER: readonly Layer[] = ['lightbox', 'settings', 'manage', 'reader', 'max']
 
 const open = new Set<Layer>()
 

@@ -121,10 +121,16 @@
 .reader-tools .id {
   border-radius: 9px;
 }
+.manage-shut {
+  border-radius: 9px;
+}
 .search input {
   border-radius: 12px;
 }
 .settings-panel {
+  border-radius: 18px;
+}
+.manage-panel {
   border-radius: 18px;
 }
 .choice-option {
@@ -243,8 +249,10 @@
 .now[data-fresh]::before,
 .settings-close,
 .reader-tools .id,
+.manage-shut,
 .search input,
 .settings-panel,
+.manage-panel,
 .choice-option,
 .swatch,
 .lightbox-actions button,
@@ -457,6 +465,12 @@
   .reader-tools .id:focus-visible {
     clip-path: none;
   }
+  .manage-shut {
+    clip-path: shape(from 0 9px, curve to 9px 0 with 0 0.765px / 0.765px 0, hline to calc(100% - 9px), curve to 100% 9px with calc(100% - 0.765px) 0 / 100% 0.765px, vline to calc(100% - 9px), curve to calc(100% - 9px) 100% with 100% calc(100% - 0.765px) / calc(100% - 0.765px) 100%, hline to 9px, curve to 0 calc(100% - 9px) with 0.765px 100% / 0 calc(100% - 0.765px), close);
+  }
+  .manage-shut:focus-visible {
+    clip-path: none;
+  }
   /* borders */
   .search input {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M1,12C1,1.935 1.935,1 12,1L24,1C34.065,1 35,1.935 35,12L35,24C35,34.065 34.065,35 24,35L12,35C1.935,35 1,34.065 1,24Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 12 / 12px / 0 stretch;
@@ -468,6 +482,9 @@
     box-shadow: none;
   }
   .settings-panel {
+    border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='54' height='54' viewBox='0 0 54 54'%3E%3Cpath d='M1,18C1,2.445 2.445,1 18,1L36,1C51.555,1 53,2.445 53,18L53,36C53,51.555 51.555,53 36,53L18,53C2.445,53 1,51.555 1,36Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 18 / 18px / 0 stretch;
+  }
+  .manage-panel {
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='54' height='54' viewBox='0 0 54 54'%3E%3Cpath d='M1,18C1,2.445 2.445,1 18,1L36,1C51.555,1 53,2.445 53,18L53,36C53,51.555 51.555,53 36,53L18,53C2.445,53 1,51.555 1,36Z' fill='none' stroke='%231e2023' stroke-width='2'/%3E%3C/svg%3E") 18 / 18px / 0 stretch;
   }
   .choice-option {
@@ -558,7 +575,7 @@
   .loose-row:focus-within {
     clip-path: none;
   }
-  /* the toast lifted on its soft shadow and the one under the settings panel follow the curve
+  /* the toast lifted on its soft shadow and the ones under the settings and manage panels follow the curve
      as a drop-shadow, which reads the shape the clip or the stroke draws */
   .toast-card {
     box-shadow: none;
@@ -566,7 +583,8 @@
   .toast-host {
     filter: drop-shadow(0 8px 14px rgba(30, 32, 35, 0.34)) drop-shadow(0 1px 1.5px rgba(30, 32, 35, 0.22));
   }
-  .settings-panel {
+  .settings-panel,
+  .manage-panel {
     box-shadow: none;
     filter: drop-shadow(0 18px 22px rgba(30, 32, 35, 0.28));
   }

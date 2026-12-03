@@ -1,8 +1,8 @@
 // the open bead: its latest state first, then what it is, its pictures, what it asks of you, a
 // note box, and the rest of its story below. anything that opens says so with a chevron and how
 // much more there is, and grows open instead of jumping. what you can change about the bead
-// (status, priority, labels, due, keep) sits apart in the side column under Manage, so the
-// reading order stays as it is
+// (status, priority, labels, due, keep) sits apart behind the gear in the top bar, so the
+// reading order stays as it is and the side column holds only what the bead is connected to
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { pictureUrl, useDetail, useSession } from '../api'
@@ -19,7 +19,7 @@ import { useLightbox } from './lightbox'
 import { MarkdownText } from './markdown'
 import { Reveal } from './reveal'
 import { KitList, shippedText, TryFacts } from './try-kit'
-import { Manage } from './reader-manage'
+import { ManageGear } from './reader-manage'
 import { useMotion } from '../settings'
 import { useLayer } from '../layers'
 
@@ -157,7 +157,7 @@ export function Reader({
   return (
     <aside className="reader" aria-label="bead">
       <div className="reader-scroll" ref={scroller}>
-        <ReaderTop key={`top:${id}`} id={id} model={model} onClose={onClose} onHome={onHome} />
+        <ReaderTop key={`top:${id}`} id={id} detail={data} model={model} onClose={onClose} onHome={onHome} />
         {summary && (
           <h1 className="reader-title">
             {summary.title}
@@ -212,7 +212,19 @@ function DoneStamp({ id, closed }: { id: string; closed: boolean }) {
   )
 }
 
-function ReaderTop({ id, model, onClose, onHome }: { id: string; model: Model; onClose: () => void; onHome: (id: string) => void }) {
+function ReaderTop({
+  id,
+  detail,
+  model,
+  onClose,
+  onHome,
+}: {
+  id: string
+  detail: BeadDetail | undefined
+  model: Model
+  onClose: () => void
+  onHome: (id: string) => void
+}) {
   const bead = model.byId.get(id)
   const home = model.homeOf(id)
   const lane = model.laneOf(home?.lane ?? bead?.lane ?? null)
@@ -238,6 +250,7 @@ function ReaderTop({ id, model, onClose, onHome }: { id: string; model: Model; o
         )}
       </div>
       <div className="reader-tools">
+        <ManageGear id={id} detail={detail} model={model} />
         {bead && (
           <button
             type="button"
@@ -302,7 +315,7 @@ function ReaderBody({
       <div className="reader-main">
         <div className="reader-facts">
           {copy && <span className={`tape w-${wait}`}>{copy.tape}</span>}
-          <span>{statusSentence(detail)}</span>
+          <span title={`Filed ${fullDate(summary.created)}${summary.closed ? `, done ${fullDate(summary.closed)}` : ''}`}>{statusSentence(detail)}</span>
         </div>
 
         <section className="now" data-fresh={freshNote || undefined} key={freshNote ? latest?.id : 'now'}>
@@ -362,11 +375,6 @@ function ReaderBody({
           <PictureBlock detail={detail} onPicture={showPicture} />
         </div>
         <Links links={detail.links} model={model} onOpen={onOpen} onHome={onHome} />
-        <Manage detail={detail} model={model} />
-        <p className="quiet small facts">
-          Filed {fullDate(summary.created)}
-          {summary.closed ? `, done ${fullDate(summary.closed)}` : ''}.
-        </p>
       </div>
     </div>
   )

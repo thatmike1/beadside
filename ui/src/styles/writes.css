@@ -142,18 +142,98 @@
   text-decoration-color: var(--rule);
 }
 
-/* manage: everything changeable about the bead, one quiet block under a rule in the side column.
-   small type, no fills, labels on the left; the reading order above stays untouched */
-.manage {
-  border-top: 1px solid var(--rule);
-  padding-top: 14px;
+/* manage: everything changeable about the bead, behind a gear in the reader's top bar. the panel
+   drops from the top bar over the bead, which stays where it was under it. small type, labels on
+   the left, the same pressables as everywhere */
+.reader-tools {
+  position: relative;
 }
-.reader .manage h2 {
+.manage-gear {
+  --sh: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* as tall as Close beside it */
+  align-self: stretch;
+  min-width: 35px;
+  padding: 0 8px;
+  justify-content: center;
   font-size: 13px;
+}
+/* something typed in the panel and not sent: the gear says so in words, in the colour of what
+   waits on you */
+.manage-gear.waiting {
+  --face: var(--decide-fill);
+  --face-hover: #fbd0d9;
+  --fg: var(--decide);
+  padding: 0 10px 0 8px;
+}
+.gear-wait {
   font-weight: 650;
-  letter-spacing: 0.02em;
+  line-height: 1;
+}
+.manage-panel {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 10px);
+  right: -4px;
+  width: min(460px, 100cqi - 40px);
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 18px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  background: var(--paper-2);
+  box-shadow: 0 28px 56px -24px rgba(30, 32, 35, 0.4);
+  transform-origin: calc(100% - 40px) -8px;
+  animation: manage-in 180ms var(--ease-out);
+}
+@keyframes manage-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+}
+:root[data-motion='calm'] .manage-panel {
+  animation: manage-fade 140ms ease-out;
+}
+@keyframes manage-fade {
+  from {
+    opacity: 0;
+  }
+}
+.manage-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.reader .manage-head h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.manage-shut {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--ink-2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .manage-shut:hover {
+    background: var(--empty-fill);
+    color: var(--ink);
+  }
+}
+.manage-filed {
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-soft);
+  font-size: 13px;
   color: var(--ink-3);
-  margin-bottom: 8px;
 }
 .manage-off {
   font-size: 13px;

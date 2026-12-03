@@ -46,6 +46,8 @@ let failing: Set<string>
 let holds: { path: string; refused: Promise<boolean> }[]
 /** every console.error and warning react raised */
 let warnings: string[]
+/** the server says it was started with --read-only */
+let readOnly: boolean
 
 function gate() {
   let open = () => {}
@@ -126,7 +128,7 @@ function fakeServer() {
     if (path === '/api/session') {
       return Response.json({
         token: 't',
-        readOnly: false,
+        readOnly,
         human: { id: 'human:sam', name: 'Sam' },
         me: 'human:sam',
         device: 'test',
@@ -139,7 +141,7 @@ function fakeServer() {
     if (method === 'GET') {
       if (readGate) await readGate
       if (path === '/api/board') {
-        const board: BoardPayload = { generated: '', repo: 'demo', human: 'Sam', readOnly: false, live: false, lanes: [], beads: [...store.beads.values()] }
+        const board: BoardPayload = { generated: '', repo: 'demo', human: 'Sam', readOnly, live: false, lanes: [], beads: [...store.beads.values()] }
         return Response.json(board)
       }
       const bead = /^\/api\/beads\/(.+)$/.exec(path)
@@ -287,6 +289,7 @@ beforeEach(() => {
   failing = new Set()
   holds = []
   warnings = []
+  readOnly = false
   vi.stubGlobal('fetch', fakeServer())
   const record = (...args: unknown[]) => warnings.push(args.map(String).join(' '))
   vi.spyOn(console, 'error').mockImplementation(record)
@@ -386,6 +389,7 @@ describe('the reader', () => {
     readGate = held.promise
     await click(one('.try .chip.good'))
     await until(() => /works, closed/.test(toasts.get()?.message ?? ''), 'the toast')
+    await click(one('.reader-top .manage-gear'))
     expect(text('.manage-now')).toBe('done')
     expect(all('.done-stamp')).toHaveLength(1)
     expect(text('.now .now-headline')).toBe('Tried it: works')
@@ -528,22 +532,162 @@ describe('loose ends', () => {
   }
 })
 
+// manage lives behind a gear in the reader's top bar. these reach every control through it
+const gear = () => one('.reader-top .manage-gear') as HTMLButtonElement
+/** opens the manage panel from the gear, unless it is open already */
+async function manage() {
+  if (!host.querySelector('.manage')) await click(gear())
+  await until(() => !!host.querySelector('.manage'), 'the manage panel')
+}
+/** a bead in the reader with its gear ready, the panel as it comes back */
+async function openBead(id: string, title: string) {
+  await go(`#/?b=${id}`)
+  await until(() => text('.reader-title').startsWith(title) && !!host.querySelector('.reader-top .manage-gear:not(:disabled)'), `${title} in the reader`)
+}
+const waiting = () => gear().classList.contains('waiting')
+
+describe('the manage gear', () => {
+  const escapeOn = (target: EventTarget) =>
+    act(async () => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+
+  it('opens Manage from the top bar, with nothing of it left in the side column, and closes back to the gear', async () => {
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.reader-side') && !!host.querySelector('.reader-top .manage-gear:not(:disabled)'), 'b with its gear')
+    expect(host.querySelector('.reader-side .manage')).toBeNull()
+    expect(host.querySelector('.manage')).toBeNull()
+    expect(text('.reader-side')).not.toContain('Filed')
+    expect(gear().getAttribute('aria-label')).toBe('Manage this bead')
+    expect(gear().getAttribute('aria-expanded')).toBe('false')
+
+    await click(gear())
+    expect(gear().getAttribute('aria-expanded')).toBe('true')
+    expect(one('.reader-top').contains(one('.manage'))).toBe(true)
+    expect(one('.manage').contains(document.activeElement)).toBe(true)
+    // when it was filed sits with the rest of the bead's record
+    expect(text('.manage')).toContain('Filed')
+
+    await click(one('.manage .manage-shut'))
+    expect(host.querySelector('.manage')).toBeNull()
+    expect(document.activeElement).toBe(gear())
+    await click(gear())
+    await click(gear())
+    expect(host.querySelector('.manage')).toBeNull()
+  })
+
+  it('takes escape before the reader: the panel shuts, then the bead', async () => {
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.reader-top .manage-gear:not(:disabled)'), 'b with its gear')
+    // from a control inside the panel
+    await manage()
+    await escapeOn(document.activeElement!)
+    expect(host.querySelector('.manage')).toBeNull()
+    expect(host.querySelector('.reader')).not.toBeNull()
+    expect(document.activeElement).toBe(gear())
+    // and with focus fallen out of it, onto the page
+    await manage()
+    ;(document.activeElement as HTMLElement).blur()
+    await escapeOn(window)
+    expect(host.querySelector('.manage')).toBeNull()
+    expect(host.querySelector('.reader')).not.toBeNull()
+    await escapeOn(window)
+    await until(() => !host.querySelector('.reader'), 'the reader closed')
+  })
+
+  it('shuts the close form on escape, then the panel, then the reader', async () => {
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.reader-top .manage-gear:not(:disabled)'), 'b with its gear')
+    await manage()
+    await click(button('Close…', one('.manage')))
+    const reason = one('.manage input[aria-label="close reason"]')
+    await escapeOn(reason)
+    expect(host.querySelector('.manage input[aria-label="close reason"]')).toBeNull()
+    expect(host.querySelector('.manage')).not.toBeNull()
+    await escapeOn(window)
+    expect(host.querySelector('.manage')).toBeNull()
+    expect(host.querySelector('.reader')).not.toBeNull()
+  })
+
+  it('says on the gear that a label typed and not added waits behind it, after another bead too', async () => {
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.reader-top .manage-gear:not(:disabled)'), 'b with its gear')
+    expect(waiting()).toBe(false)
+    await manage()
+    await type(one('.manage input[aria-label="add a label"]') as HTMLInputElement, 'garden')
+    await click(one('.manage .manage-shut'))
+    expect(waiting()).toBe(true)
+    expect(gear().getAttribute('aria-label')).toBe('Manage this bead, unsent changes wait in it')
+    expect(text('.reader-top .manage-gear')).toContain('unsent')
+
+    await openBead('demo-c', 'Order the seeds')
+    expect(waiting()).toBe(false)
+    await openBead('demo-b', 'Fix the gate')
+    expect(host.querySelector('.manage')).toBeNull()
+    expect(waiting()).toBe(true)
+    await manage()
+    expect((one('.manage input[aria-label="add a label"]') as HTMLInputElement).value).toBe('garden')
+  })
+
+  it('marks the gear when a refused label comes back with the panel shut', async () => {
+    const answer = holdNext('/api/issues/demo-b/labels')
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.reader-top .manage-gear:not(:disabled)'), 'b with its gear')
+    await manage()
+    await type(one('.manage input[aria-label="add a label"]') as HTMLInputElement, 'garden')
+    await click(button('Add', one('.manage')))
+    await click(one('.manage .manage-shut'))
+    expect(waiting()).toBe(false)
+    await act(async () => answer(true))
+    await until(() => toasts.get()?.tone === 'error', 'the refusal')
+    expect(waiting()).toBe(true)
+  })
+
+  it('opens on a read-only board too, says why nothing changes, and every control is off', async () => {
+    readOnly = true
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.reader-top .manage-gear:not(:disabled)'), 'b with its gear')
+    await manage()
+    expect(text('.manage')).toContain('read-only')
+    expect((one('.manage .manage-rows') as HTMLFieldSetElement).disabled).toBe(true)
+    // with nothing to press, focus goes to the panel's own close button
+    expect(document.activeElement).toBe(one('.manage .manage-shut'))
+  })
+
+  it('opens again on a bead left with a close form and its reason', async () => {
+    await mount('#/?b=demo-b')
+    await until(() => !!host.querySelector('.reader-top .manage-gear:not(:disabled)'), 'b with its gear')
+    await manage()
+    await click(button('Close…', one('.manage')))
+    await type(one('.manage input[aria-label="close reason"]') as HTMLInputElement, 'the gate is new')
+    await openBead('demo-c', 'Order the seeds')
+    expect(host.querySelector('.manage')).toBeNull()
+    await openBead('demo-b', 'Fix the gate')
+    expect((one('.manage input[aria-label="close reason"]') as HTMLInputElement).value).toBe('the gate is new')
+  })
+})
+
 describe('manage drafts', () => {
   const field = (label: string) => one(`.manage input[aria-label="${label}"]`) as HTMLInputElement
   const manageButton = (label: string | RegExp) => button(label, one('.manage'))
+  /** a bead in the reader with its manage panel open */
   async function open(id: string, title: string) {
-    await go(`#/?b=${id}`)
-    await until(() => text('.reader-title').startsWith(title) && !!host.querySelector('.manage'), `${title} in the reader`)
+    await openBead(id, title)
+    await manage()
+  }
+  async function start(id = 'demo-b') {
+    await mount(`#/?b=${id}`)
+    await until(() => !!host.querySelector('.reader-top .manage-gear:not(:disabled)'), 'b with its gear')
+    await manage()
   }
 
   it('keeps a close reason typed and not sent, with its panel open, after another bead', async () => {
-    await mount('#/?b=demo-b')
-    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await start()
     await click(manageButton('Close…'))
     await type(field('close reason'), 'the gate is new')
     await open('demo-c', 'Order the seeds')
     expect(host.querySelector('.manage input[aria-label="close reason"]')).toBeNull()
-    await open('demo-b', 'Fix the gate')
+    await openBead('demo-b', 'Fix the gate')
     expect(field('close reason').value).toBe('the gate is new')
 
     // sent: the reason leaves with the close and is no draft any more
@@ -552,27 +696,26 @@ describe('manage drafts', () => {
     expect(sent.find((w) => w.path.endsWith('/demo-b/status'))!.body).toMatchObject({ status: 'closed', reason: 'the gate is new' })
     await until(() => toasts.get()?.message === 'demo-b closed', 'the toast')
     await act(async () => update('demo-b', { status: 'open' }))
-    await open('demo-c', 'Order the seeds')
-    await open('demo-b', 'Fix the gate')
-    expect(host.querySelector('.manage input[aria-label="close reason"]')).toBeNull()
+    await openBead('demo-c', 'Order the seeds')
+    await openBead('demo-b', 'Fix the gate')
+    expect(host.querySelector('.manage')).toBeNull()
+    expect(waiting()).toBe(false)
   })
 
   it('keeps a close reason whose close did not save, after another bead', async () => {
     failing.add('/api/issues/demo-b/status')
-    await mount('#/?b=demo-b')
-    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await start()
     await click(manageButton('Close…'))
     await type(field('close reason'), 'the gate is new')
     await click(manageButton('Close it'))
     await until(() => toasts.get()?.tone === 'error', 'the failure')
-    await open('demo-c', 'Order the seeds')
-    await open('demo-b', 'Fix the gate')
+    await openBead('demo-c', 'Order the seeds')
+    await openBead('demo-b', 'Fix the gate')
     expect(field('close reason').value).toBe('the gate is new')
   })
 
   it('keeps a label typed and not added after another bead, and drops it once added', async () => {
-    await mount('#/?b=demo-b')
-    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await start()
     await type(field('add a label'), 'garden')
     await open('demo-c', 'Order the seeds')
     expect(field('add a label').value).toBe('')
@@ -589,12 +732,13 @@ describe('manage drafts', () => {
 
   it('keeps a due date filled in and not set after another bead, and drops it once set', async () => {
     const date = dayFromNow(10)
-    await mount('#/?b=demo-b')
-    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await start()
     await type(field('due on'), date)
     await open('demo-c', 'Order the seeds')
     expect(field('due on').value).toBe('')
-    await open('demo-b', 'Fix the gate')
+    await openBead('demo-b', 'Fix the gate')
+    expect(waiting()).toBe(true)
+    await manage()
     expect(field('due on').value).toBe(date)
 
     await click(manageButton('Set'))
@@ -608,8 +752,7 @@ describe('manage drafts', () => {
   it('puts a due date back when the write does not save', async () => {
     const date = dayFromNow(10)
     failing.add('/api/issues/demo-b/due')
-    await mount('#/?b=demo-b')
-    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await start()
     await type(field('due on'), date)
     await click(manageButton('Set'))
     await until(() => toasts.get()?.tone === 'error', 'the failure')
@@ -620,8 +763,7 @@ describe('manage drafts', () => {
     const first = dayFromNow(10)
     const second = dayFromNow(20)
     const answer = holdNext('/api/issues/demo-b/due')
-    await mount('#/?b=demo-b')
-    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await start()
     await type(field('due on'), first)
     await click(manageButton('Set'))
     await open('demo-c', 'Order the seeds')
@@ -633,15 +775,16 @@ describe('manage drafts', () => {
     await act(async () => answer(true))
     await until(() => toasts.get()?.tone === 'error', 'the older refusal')
     expect(field('due on').value).toBe('')
-    await open('demo-c', 'Order the seeds')
-    await open('demo-b', 'Fix the gate')
+    await openBead('demo-c', 'Order the seeds')
+    await openBead('demo-b', 'Fix the gate')
+    expect(waiting()).toBe(false)
+    await manage()
     expect(field('due on').value).toBe('')
   })
 
   it('leaves the label box empty when an older label is refused after a newer one was added', async () => {
     const answer = holdNext('/api/issues/demo-b/labels')
-    await mount('#/?b=demo-b')
-    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await start()
     await type(field('add a label'), 'garden')
     await click(manageButton('Add'))
     await open('demo-c', 'Order the seeds')
@@ -654,40 +797,43 @@ describe('manage drafts', () => {
     await act(async () => answer(true))
     await until(() => toasts.get()?.tone === 'error', 'the older refusal')
     expect(field('add a label').value).toBe('')
+    expect(waiting()).toBe(false)
   })
 
   it('opens the close form again, with its reason, when the refusal lands after another bead and back', async () => {
     const answer = holdNext('/api/issues/demo-b/status')
-    await mount('#/?b=demo-b')
-    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await start()
     await click(manageButton('Close…'))
     await type(field('close reason'), 'the gate is new')
     await click(manageButton('Close it'))
-    await open('demo-c', 'Order the seeds')
-    await open('demo-b', 'Fix the gate')
+    await openBead('demo-c', 'Order the seeds')
+    await openBead('demo-b', 'Fix the gate')
     await act(async () => answer(true))
     await until(() => toasts.get()?.tone === 'error', 'the refusal')
+    // the panel was shut when the refusal landed: the gear says so, and the form is there inside
+    expect(waiting()).toBe(true)
+    await manage()
     expect(field('close reason').value).toBe('the gate is new')
   })
 
   it('opens the snooze form again, with its date, when the refusal lands after another bead and back', async () => {
     const date = dayFromNow(10)
     const answer = holdNext('/api/issues/demo-b/status')
-    await mount('#/?b=demo-b')
-    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await start()
     await click(manageButton('Snooze…'))
     await type(field('snooze until'), date)
     await click(manageButton('Until then'))
-    await open('demo-c', 'Order the seeds')
-    await open('demo-b', 'Fix the gate')
+    await openBead('demo-c', 'Order the seeds')
+    await openBead('demo-b', 'Fix the gate')
     await act(async () => answer(true))
     await until(() => toasts.get()?.tone === 'error', 'the refusal')
+    expect(waiting()).toBe(true)
+    await manage()
     expect(field('snooze until').value).toBe(date)
   })
 
   it('drops a snooze date filled in once four weeks was chosen instead', async () => {
-    await mount('#/?b=demo-b')
-    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await start()
     await click(manageButton('Snooze…'))
     await type(field('snooze until'), dayFromNow(10))
     await click(manageButton('Four weeks'))
@@ -698,24 +844,25 @@ describe('manage drafts', () => {
       update('demo-b', { status: 'open' })
       await queryClient.invalidateQueries()
     })
-    await open('demo-c', 'Order the seeds')
-    await open('demo-b', 'Fix the gate')
-    expect(host.querySelector('.manage input[aria-label="snooze until"]')).toBeNull()
-    await until(() => !!host.querySelector('.manage') && [...one('.manage').querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Snooze…'), 'the snooze button')
+    await openBead('demo-c', 'Order the seeds')
+    await openBead('demo-b', 'Fix the gate')
+    expect(host.querySelector('.manage')).toBeNull()
+    expect(waiting()).toBe(false)
+    await manage()
+    await until(() => [...one('.manage').querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Snooze…'), 'the snooze button')
     await click(manageButton('Snooze…'))
     expect(field('snooze until').value).toBe('')
   })
 
   it('comes back with only the form that was open, the other draft kept behind its button', async () => {
     const date = dayFromNow(10)
-    await mount('#/?b=demo-b')
-    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await start()
     await click(manageButton('Close…'))
     await type(field('close reason'), 'the gate is new')
     await click(manageButton('Snooze…'))
     await type(field('snooze until'), date)
-    await open('demo-c', 'Order the seeds')
-    await open('demo-b', 'Fix the gate')
+    await openBead('demo-c', 'Order the seeds')
+    await openBead('demo-b', 'Fix the gate')
     expect(field('snooze until').value).toBe(date)
     expect(host.querySelector('.manage input[aria-label="close reason"]')).toBeNull()
     await click(manageButton('Close…'))
@@ -724,17 +871,17 @@ describe('manage drafts', () => {
   })
 
   it('shuts a form left open and empty, and drops a due date once a button re-dated the bead', async () => {
-    await mount('#/?b=demo-b')
-    await until(() => !!host.querySelector('.manage'), 'manage of b')
+    await start()
     await click(manageButton('Close…'))
     await type(field('due on'), dayFromNow(10))
     await click(manageButton('+2w'))
     await until(() => !!store.beads.get('demo-b')!.due, 'the re-date saved')
     await settle(20)
     expect(field('due on').value).toBe('')
-    await open('demo-c', 'Order the seeds')
-    await open('demo-b', 'Fix the gate')
-    expect(host.querySelector('.manage input[aria-label="close reason"]')).toBeNull()
+    await openBead('demo-c', 'Order the seeds')
+    await openBead('demo-b', 'Fix the gate')
+    expect(host.querySelector('.manage')).toBeNull()
+    expect(waiting()).toBe(false)
   })
 })
 

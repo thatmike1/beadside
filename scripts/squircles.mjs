@@ -133,6 +133,7 @@ const FILLS = [
   ['.now[data-fresh]::before', 18],
   ['.settings-close', 9, 'focus'],
   ['.reader-tools .id', 9, 'focus'],
+  ['.manage-shut', 9, 'focus'],
 ]
 
 // bordered surfaces: [selector, radius, stroke width, colour, focus glow, clip]. a clipped one's
@@ -142,6 +143,7 @@ const BORDERS = [
   ['.search input', 12, 2, 'ink', null, true],
   ['.search input:focus', 12, 2, 'ink', { width: 3, color: '#e8e2fb' }],
   ['.settings-panel', 18, 2, 'ink'],
+  ['.manage-panel', 18, 2, 'ink'],
   ['.choice-option', 10, 2, 'ink', null, true],
   ['.swatch', 10, 2, 'line'],
   ['.choice-option:has(input:checked) .swatch', 10, 2, 'ink'],
@@ -250,10 +252,10 @@ for (const [sel, r, cond] of CONTAINED) {
   ff.push(`  @container ${cond} {\n    ${sel} {\n      clip-path: ${clip(r)};\n    }\n  }`)
   ffRule(`${sel}:focus-within`, ['clip-path: none'])
 }
-ff.push('  /* the toast lifted on its soft shadow and the one under the settings panel follow the curve\n     as a drop-shadow, which reads the shape the clip or the stroke draws */')
+ff.push('  /* the toast lifted on its soft shadow and the ones under the settings and manage panels follow the curve\n     as a drop-shadow, which reads the shape the clip or the stroke draws */')
 ffRule('.toast-card', ['box-shadow: none'])
 ffRule('.toast-host', ['filter: drop-shadow(0 8px 14px rgba(30, 32, 35, 0.34)) drop-shadow(0 1px 1.5px rgba(30, 32, 35, 0.22))'])
-ffRule('.settings-panel', ['box-shadow: none', 'filter: drop-shadow(0 18px 22px rgba(30, 32, 35, 0.28))'])
+ffRule('.settings-panel,\n.manage-panel', ['box-shadow: none', 'filter: drop-shadow(0 18px 22px rgba(30, 32, 35, 0.28))'])
 ffRule('.max-panel', ['box-shadow: none'])
 
 lines.push(`@supports (not (corner-shape: squircle)) and (clip-path: shape(from 0 0, line to 1px 1px)) {\n${ff.join('\n')}\n}`)
