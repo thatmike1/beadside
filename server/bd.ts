@@ -712,12 +712,9 @@ export class BeadsClient {
     } else {
       await this.run(['update', id, '--status', status])
     }
-    if (assignee !== undefined) {
-      const after = await this.issue(id)
-      const now = typeof after['assignee'] === 'string' ? after['assignee'] : ''
-      if (now === assignee) return after
-      await this.run(['update', id, `--assignee=${assignee}`, '--force'])
-    }
+    // a status move keeps the holder (bd's close, reopen and update leave it be), so the one read
+    // before the move says whether it needs putting back
+    if (assignee !== undefined && assignee !== holder) await this.run(['update', id, `--assignee=${assignee}`, '--force'])
     return this.issue(id)
   }
 
