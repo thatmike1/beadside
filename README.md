@@ -355,7 +355,6 @@ An entry matches that name on any port, or only one port when written as `name:p
 
 ```bash
 pnpm run dev              # server on 1338 with tsx watch, vite ui on its own port proxying /api
-pnpm run mock             # mock api from scripts/demo for ui work without bd
 pnpm test                 # vitest test suite
 pnpm run typecheck        # tsc type checks across server and ui
 pnpm run e2e              # every write against a fresh bd store under ~/.cache/beadside-e2e, read back with bd

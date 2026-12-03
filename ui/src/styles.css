@@ -2447,7 +2447,7 @@ button.sb[aria-current='true'] {
   font-size: 12.75px;
   color: var(--ink-3);
 }
-.who-mike .earlier-who {
+.who-you .earlier-who {
   color: var(--reply);
   font-weight: 600;
 }

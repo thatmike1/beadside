@@ -13,7 +13,6 @@
     "dev": "concurrently -n server,ui -c blue,magenta \"pnpm run dev:server\" \"pnpm run dev:ui\"",
     "dev:server": "tsx watch server/main.ts --port 1338 --no-open",
     "dev:ui": "vite --config ui/vite.config.ts",
-    "mock": "tsx scripts/mock-api.mjs",
     "build": "vite build --config ui/vite.config.ts",
     "start": "tsx server/main.ts",
     "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p ui/tsconfig.json --noEmit",
