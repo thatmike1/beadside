@@ -145,6 +145,9 @@ describe('the check while a works verdict finishes', () => {
     const pending = { try: { ...KIT.try, last: { result: 'cant', at: '2026-11-01T09:00:00Z' }, pending: { result: 'works', at: '2026-12-03T08:00:00Z' } } }
     const view = tryView(issue('k-9', { status: 'closed', labels: ['try-it'], metadata: pending }), 'try-it', 'try')
     expect(view).toMatchObject({ live: false, last: { result: 'works' } })
+    // a first verdict: no earlier last to fall back on, the card used to drop out altogether
+    const first = { try: { ...KIT.try, pending: { result: 'works', at: '2026-12-03T08:00:00Z' } } }
+    expect(tryView(issue('k-11', { status: 'closed', labels: ['try-it'], metadata: first }), 'try-it', 'try')).toMatchObject({ last: { result: 'works' } })
     // with no pending marker and no last verdict, a closed bead still shows no card
     expect(tryView(issue('k-10', { status: 'closed', labels: ['try-it'], metadata: KIT }), 'try-it', 'try')).toBeNull()
   })
