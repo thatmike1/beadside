@@ -46,7 +46,7 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
   const ends = useLooseEnds(model.board.beads, { readOnly: model.board.readOnly })
   const due = useHeldList(ends.due)
   const stale = useHeldList(ends.stale)
-  const [done, setDone] = useState<Record<string, { action: LooseAction; result: WriteResult | null }>>({})
+  const [done, setDone] = useState<Record<string, { action: LooseAction; result: WriteResult | null; before: Pick<BeadSummary, 'due' | 'status'> }>>({})
   const readOnly = model.board.readOnly
   const now = new Date()
 
@@ -56,7 +56,8 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
 
   const act = async (bead: BeadSummary, action: LooseAction) => {
     wasLeft.current.delete(bead.id)
-    setDone((d) => ({ ...d, [bead.id]: { action, result: null } }))
+    const before = { due: bead.due, status: bead.status }
+    setDone((d) => ({ ...d, [bead.id]: { action, result: null, before } }))
     const result =
       action.kind === 'redate'
         ? await writes.due(bead, action.due)
@@ -65,13 +66,21 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
           : action.kind === 'snooze'
             ? await writes.snooze(bead)
             : await writes.close(bead, STALE_CLOSE_REASON)
-    setDone((d) => ({ ...d, [bead.id]: { action, result } }))
+    setDone((d) => ({ ...d, [bead.id]: { action, result, before } }))
   }
 
   const settled = (id: string) => {
     const entry = done[id]
     const back = wasLeft.current.has(id) && !due.left.has(id) && !stale.left.has(id)
-    return entry && entry.result?.saved !== false && !back ? entry : null
+    if (!entry || entry.result?.saved === false || back) return null
+    // an undo put the bead back as it was: the row is live again, with its buttons
+    const live = model.byId.get(id)
+    const undone =
+      entry.result !== null &&
+      live !== undefined &&
+      entry.action.kind !== 'keep' &&
+      (entry.action.kind === 'redate' ? live.due === entry.before.due : live.status === entry.before.status)
+    return undone ? null : entry
   }
 
   const dueCleared = useCleared(ends.due.length)
