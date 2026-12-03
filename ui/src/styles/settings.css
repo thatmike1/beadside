@@ -40,12 +40,6 @@
     transform 180ms var(--ease-out),
     visibility 0s linear 180ms;
 }
-@supports (corner-shape: squircle) {
-  .settings-panel {
-    border-radius: 22px;
-    corner-shape: squircle;
-  }
-}
 .settings-panel[data-open] {
   opacity: 1;
   transform: none;

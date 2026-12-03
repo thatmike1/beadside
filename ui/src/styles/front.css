@@ -273,12 +273,6 @@
     0 0 0 1px var(--rule-soft),
     0 40px 80px -48px rgba(30, 32, 35, 0.45);
 }
-@supports (corner-shape: squircle) {
-  .max-panel {
-    border-radius: 28px;
-    corner-shape: squircle;
-  }
-}
 @media (min-width: 2000px) {
   :root:has(.app.has-reader) .max-panel {
     right: calc(var(--reader-w) + 40px);
@@ -418,12 +412,6 @@
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.55);
   transition: background-color 140ms ease;
-}
-@supports (corner-shape: squircle) {
-  .lane-card {
-    border-radius: 22px;
-    corner-shape: squircle;
-  }
 }
 @media (hover: hover) and (pointer: fine) {
   .lane-card:hover {
