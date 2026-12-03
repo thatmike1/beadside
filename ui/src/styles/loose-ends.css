@@ -1,33 +1,86 @@
-/* ---------- loose ends: due this week and today's stale three ---------- */
+/* ---------- loose ends: due this week and today's stale three ----------
+   the front page's vocabulary: a statement whose counts roll, then two lanes with their big
+   numbers. orange is a date, slate is the dust on the old pile */
 
-.loose-view {
-  max-width: 1900px;
+:root {
+  --due: var(--quick);
+  --due-fill: var(--quick-fill);
+  --stale: #48607a;
+  --stale-fill: #e1e7ee;
 }
-.loose-columns {
+.w-due {
+  --tone: var(--due);
+}
+.w-stale {
+  --tone: var(--stale);
+}
+.n.w-due {
+  color: var(--due);
+}
+.n.w-stale {
+  color: var(--stale);
+}
+.loose-statement {
+  margin-bottom: 26px;
+}
+.loose-wall {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(600px, 100%), 1fr));
-  gap: 32px 64px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
   align-items: start;
 }
-.loose-column .section-head {
-  padding: 0 8px 8px;
-  border-bottom: 2px solid var(--ink);
-  margin-bottom: 0;
+/* a lane with nothing in it gives its width to the one that has work */
+.loose-wall.due-empty {
+  grid-template-columns: minmax(360px, 1fr) minmax(0, 2.6fr);
+}
+.loose-wall.stale-empty {
+  grid-template-columns: minmax(0, 2.6fr) minmax(360px, 1fr);
+}
+.loose-wall.due-empty.stale-empty {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lane.loose-lane {
+  min-height: 220px;
+  padding-bottom: 14px;
+}
+@media (max-width: 1100px) {
+  .loose-wall,
+  .loose-wall:is(.due-empty, .stale-empty) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.lane.w-due {
+  background: var(--due-fill);
+}
+.lane.w-stale {
+  background: var(--stale-fill);
+}
+.lane.loose-lane.quiet-lane {
+  background: var(--empty-fill);
+}
+.loose-lane .lane-count {
+  color: var(--tone);
+}
+.loose-lane.quiet-lane .lane-count {
+  color: var(--ink-3);
+}
+.loose-rows {
+  padding: 0 8px;
 }
 .loose-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px 16px;
-  padding: 4px 8px 4px 0;
-  border-top: 1px solid var(--rule);
+  padding: 4px 6px 4px 0;
+  border-top: 1px solid color-mix(in oklch, var(--tone, var(--ink)) 16%, transparent);
   transition: opacity 200ms ease;
 }
-.loose-column .section-head + .loose-row {
+.loose-row:first-child {
   border-top: 0;
 }
-.loose-row.selected {
-  background: color-mix(in srgb, var(--ink) 6%, #fff);
+.loose-row.selected .loose-open {
+  background: #fff;
 }
 .loose-row[data-settled] {
   opacity: 0.55;
@@ -37,9 +90,8 @@
   grid-template-columns: 28px minmax(0, 1fr);
   gap: 14px;
   align-items: start;
-  padding: 10px 8px;
+  padding: 11px 10px;
   text-align: left;
-  border-radius: 6px;
   min-width: 0;
 }
 @media (hover: hover) and (pointer: fine) {
@@ -54,9 +106,10 @@
   min-width: 0;
 }
 .loose-title {
-  font-size: 15.5px;
-  font-weight: 560;
-  line-height: 1.35;
+  font-size: 16px;
+  font-weight: 620;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
   color: var(--ink);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -93,13 +146,14 @@
   gap: 6px 8px;
 }
 .loose-done {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 650;
   color: var(--try);
 }
 .loose-failed {
   grid-column: 1 / -1;
-  margin: 0 0 6px 50px;
+  margin: 0 0 6px 52px;
 }
 
 /* the quiet line the front page links it from */
@@ -142,6 +196,50 @@
   }
   .loose-acts {
     justify-content: flex-start;
-    padding: 0 0 8px 50px;
+    padding: 0 0 10px 52px;
+  }
+  .lane.loose-lane {
+    min-height: 0;
+  }
+}
+
+/* a wide lane lays its rows out as cards side by side: today's three read across, with each
+   bead's buttons under its own title instead of a screen's width away */
+.loose-lane {
+  container-type: inline-size;
+}
+@container (min-width: 1100px) {
+  .loose-rows {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(max(420px, calc((100% - 20px) / 3)), 1fr));
+    gap: 10px;
+    padding: 2px 6px 0;
+  }
+  .loose-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    padding: 4px 4px 14px;
+    border: 0;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.55);
+  }
+  .loose-row .loose-open {
+    padding: 12px 12px 6px;
+  }
+  .loose-row .loose-title {
+    font-size: 17px;
+  }
+  .loose-acts {
+    justify-content: flex-start;
+    padding-left: 54px;
+  }
+  .loose-rows > .lane-empty,
+  .loose-rows > .lane-clear {
+    grid-column: 1 / -1;
+  }
+}
+@supports (corner-shape: squircle) {
+  .loose-row {
+    corner-shape: squircle;
   }
 }

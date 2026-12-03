@@ -3,6 +3,7 @@
 // close. a row you settle stays where it was, dimmed and saying what you did, until you leave the
 // view, so the next row's buttons never slide under the pointer
 import { useRef, useState } from 'react'
+import { Roll } from '../components/roll'
 import type { BeadSummary } from '../board-types'
 import { DatePick } from '../components/due-controls'
 import { plural } from '../format'
@@ -13,6 +14,7 @@ import type { Model } from '../model'
 import { READ_ONLY_WHY } from '../read-only'
 import { useLooseEnds } from '../use-loose-ends'
 import { writes, type WriteResult } from '../writes'
+import { Clear, useCleared } from '../components/clear'
 
 /** the two counts the front page's quiet line needs, and whether today's picks are known yet */
 export function useLooseEndCounts(model: Model): { due: number; overdue: number; stale: number; ready: boolean } {
@@ -72,88 +74,127 @@ export function LooseEndsView({ model, selected, onOpen }: { model: Model; selec
     return entry && entry.result?.saved !== false && !back ? entry : null
   }
 
+  const dueCleared = useCleared(ends.due.length)
+  const staleCleared = useCleared(ends.ready ? ends.stale.length : -1)
+  const dueCount = ends.due.length
+  const staleCount = ends.stale.length
+  const overdue = ends.due.filter((b) => b.dueState === 'overdue').length
+
   return (
     <div className="loose-view">
-      <header className="section-head wide">
-        <h1>Loose ends</h1>
-        <p className="takeaway">
-          What has a date coming up, and three beads nobody touched in a month, picked for today. One click each; undo sits in the note at the bottom.
+      <header className="statement loose-statement">
+        <h1>
+          {dueCount === 0 && staleCount === 0 ? (
+            <span className="all-clear">{ends.ready ? 'No loose ends today.' : 'Looking for loose ends…'}</span>
+          ) : (
+            <>
+              {dueCount > 0 && (
+                <span className="n w-due">
+                  <Roll value={dueCount} /> due this week
+                </span>
+              )}
+              {dueCount > 0 && staleCount > 0 && ' and '}
+              {staleCount > 0 && (
+                <span className="n w-stale">
+                  <Roll value={staleCount} /> stale to look at
+                </span>
+              )}
+              .
+            </>
+          )}
+        </h1>
+        <p>
+          {overdue > 0 ? `${plural(overdue, 'bead')} already past ${overdue === 1 ? 'its' : 'their'} date. ` : ''}
+          One click each; a row you settle stays put, dimmed, and the note at the bottom can undo it.
         </p>
         {readOnly && <p className="write-notice refused">{READ_ONLY_WHY}</p>}
       </header>
-      <div className="loose-columns">
-        <section className="loose-column" aria-label="Due this week">
-          <header className="section-head">
-            <h2>
-              Due this week <span className="group-count">{ends.due.length}</span>
-            </h2>
-            <p className="takeaway">overdue first, then by date. +1w and +2w count from today</p>
+      <div className={`loose-wall ${dueCount === 0 && due.rows.length === 0 ? 'due-empty' : ''} ${staleCount === 0 && stale.rows.length === 0 && ends.ready ? 'stale-empty' : ''}`}>
+        <section className={`lane w-due loose-lane ${dueCount === 0 ? 'quiet-lane' : ''}`} aria-label="Due this week">
+          <header className="lane-head">
+            <Roll value={dueCount} className="lane-count" />
+            <span className="lane-name">
+              <h2>Due this week</h2>
+              <p className="takeaway">{dueCount ? 'overdue first, then by date. +1w and +2w count from today' : dueCleared ? 'cleared just now' : 'nothing in the next seven days'}</p>
+            </span>
           </header>
-          {due.rows.length === 0 && <p className="quiet empty-note">Nothing is due in the next seven days.</p>}
-          {due.rows.map((bead) => {
-            const mark = settled(bead.id)
-            const gone = due.left.has(bead.id)
-            const state = dueState(bead, now)
-            return (
-              <LooseRow
-                key={bead.id}
-                bead={bead}
-                model={model}
-                selected={selected === bead.id}
-                onOpen={onOpen}
-                why={bead.due ? dueText(bead.due, now) : ''}
-                hot={state === 'overdue'}
-                settled={mark ? settledText(mark.action) : gone ? 'off the list' : null}
-                failed={done[bead.id]?.result?.saved === false ? done[bead.id]!.result!.message : null}
-              >
-                <button type="button" className="press mini" disabled={readOnly} onClick={() => void act(bead, { kind: 'redate', due: '+1w' })} title="due a week from now">
-                  +1w
-                </button>
-                <button type="button" className="press mini" disabled={readOnly} onClick={() => void act(bead, { kind: 'redate', due: '+2w' })} title="due two weeks from now">
-                  +2w
-                </button>
-                <DatePick label={`new due date for ${bead.title}`} action="Set" disabled={readOnly} onPick={(date) => void act(bead, { kind: 'redate', due: date })} />
-              </LooseRow>
-            )
-          })}
+          <div className="loose-rows">
+            {due.rows.length === 0 && <Clear cleared={dueCleared} empty="Nothing is due in the next seven days." />}
+            {due.rows.map((bead) => {
+              const mark = settled(bead.id)
+              const gone = due.left.has(bead.id)
+              const state = dueState(bead, now)
+              return (
+                <LooseRow
+                  key={bead.id}
+                  bead={bead}
+                  model={model}
+                  selected={selected === bead.id}
+                  onOpen={onOpen}
+                  why={bead.due ? dueText(bead.due, now) : ''}
+                  hot={state === 'overdue'}
+                  settled={mark ? settledText(mark.action) : gone ? 'off the list' : null}
+                  failed={done[bead.id]?.result?.saved === false ? done[bead.id]!.result!.message : null}
+                >
+                  <button type="button" className="press mini" disabled={readOnly} onClick={() => void act(bead, { kind: 'redate', due: '+1w' })} title="due a week from now">
+                    +1w
+                  </button>
+                  <button type="button" className="press mini" disabled={readOnly} onClick={() => void act(bead, { kind: 'redate', due: '+2w' })} title="due two weeks from now">
+                    +2w
+                  </button>
+                  <DatePick label={`new due date for ${bead.title}`} action="Set" disabled={readOnly} onPick={(date) => void act(bead, { kind: 'redate', due: date })} />
+                </LooseRow>
+              )
+            })}
+            {due.rows.length > 0 && dueCount === 0 && <Clear cleared />}
+          </div>
         </section>
-        <section className="loose-column" aria-label="Stale today">
-          <header className="section-head">
-            <h2>
-              Stale, today’s three <span className="group-count">{ends.stale.length}</span>
-            </h2>
-            <p className="takeaway">
-              {plural(ends.staleTotal, 'bead')} untouched for 30 days or more. Three a day, so the old pile gets a look without becoming one
-            </p>
+        <section className={`lane w-stale loose-lane ${staleCount === 0 ? 'quiet-lane' : ''}`} aria-label="Stale today">
+          <header className="lane-head">
+            <Roll value={staleCount} className="lane-count" />
+            <span className="lane-name">
+              <h2>Stale, today’s three</h2>
+              <p className="takeaway">
+                {staleCount || !ends.ready
+                  ? `${plural(ends.staleTotal, 'bead')} untouched for 30 days or more. Three a day, so the old pile gets a look without becoming one`
+                  : staleCleared
+                    ? 'cleared just now; three more tomorrow'
+                    : 'nothing picked today'}
+              </p>
+            </span>
           </header>
-          {ends.ready && stale.rows.length === 0 && <p className="quiet empty-note">No stale picks today.</p>}
-          {stale.rows.map((bead) => {
-            const mark = settled(bead.id)
-            const gone = stale.left.has(bead.id)
-            return (
-              <LooseRow
-                key={bead.id}
-                bead={bead}
-                model={model}
-                selected={selected === bead.id}
-                onOpen={onOpen}
-                why={untouchedText(bead, now)}
-                hot={false}
-                settled={mark ? settledText(mark.action) : gone ? 'off the list' : null}
-                failed={done[bead.id]?.result?.saved === false ? done[bead.id]!.result!.message : null}
-              >
-                <button type="button" className="press mini" disabled={readOnly} onClick={() => void act(bead, { kind: 'keep' })} title="still wanted: stamp it kept, it leaves the stale list for 30 days">
-                  Keep
-                </button>
-                <button type="button" className="press mini" disabled={readOnly} onClick={() => void act(bead, { kind: 'snooze' })} title="defer it four weeks">
-                  Snooze 4w
-                </button>
-                <button type="button" className="press mini" disabled={readOnly} onClick={() => void act(bead, { kind: 'close' })} title="close it as stale">
-                  Close
-                </button>
-              </LooseRow>
-            )
-          })}
+          <div className="loose-rows">
+            {!ends.ready && <p className="lane-empty quiet">Picking today’s three…</p>}
+            {ends.ready && stale.rows.length === 0 && <Clear cleared={staleCleared} empty="No stale picks today." />}
+            {stale.rows.map((bead) => {
+              const mark = settled(bead.id)
+              const gone = stale.left.has(bead.id)
+              return (
+                <LooseRow
+                  key={bead.id}
+                  bead={bead}
+                  model={model}
+                  selected={selected === bead.id}
+                  onOpen={onOpen}
+                  why={untouchedText(bead, now)}
+                  hot={false}
+                  settled={mark ? settledText(mark.action) : gone ? 'off the list' : null}
+                  failed={done[bead.id]?.result?.saved === false ? done[bead.id]!.result!.message : null}
+                >
+                  <button type="button" className="press mini" disabled={readOnly} onClick={() => void act(bead, { kind: 'keep' })} title="still wanted: stamp it kept, it leaves the stale list for 30 days">
+                    Keep
+                  </button>
+                  <button type="button" className="press mini" disabled={readOnly} onClick={() => void act(bead, { kind: 'snooze' })} title="defer it four weeks">
+                    Snooze 4w
+                  </button>
+                  <button type="button" className="press mini" disabled={readOnly} onClick={() => void act(bead, { kind: 'close' })} title="close it as stale">
+                    Close
+                  </button>
+                </LooseRow>
+              )
+            })}
+            {stale.rows.length > 0 && staleCount === 0 && <Clear cleared />}
+          </div>
         </section>
       </div>
     </div>

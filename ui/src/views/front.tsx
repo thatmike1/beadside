@@ -8,6 +8,7 @@ import { BeadRow } from '../components/bead-row'
 import { LaneCard } from '../components/lane-card'
 import { MaxPanel } from '../components/max-panel'
 import { Moved } from '../components/moved'
+import { Clear, useCleared } from '../components/clear'
 import { Roll } from '../components/roll'
 import { Strands } from '../components/strands'
 import { useFill } from '../fill'
@@ -215,18 +216,6 @@ function join(parts: React.ReactNode[]): React.ReactNode[] {
 
 const LANE_LIMIT = 5
 
-/** true from the moment a lane's count drops to zero while the page is open */
-function useCleared(count: number): boolean {
-  const [cleared, setCleared] = useState(false)
-  const was = useRef(count)
-  useEffect(() => {
-    if (was.current > 0 && count === 0) setCleared(true)
-    if (count > 0) setCleared(false)
-    was.current = count
-  }, [count])
-  return cleared
-}
-
 // a lane shows five rows when the page stacks. side by side with the strands it shows as many
 // whole rows as its height holds: every row is laid out, the ones past the fold are hidden, so
 // measuring never moves anything. what it cannot show opens in the maximized lane
@@ -317,20 +306,6 @@ function Lane({
         </button>
       )}
     </section>
-  )
-}
-
-/** what an empty lane says: a stamp when you just cleared it, a quiet line when it was empty */
-function Clear({ cleared }: { cleared: boolean }) {
-  if (!cleared) return <p className="lane-empty quiet">Nothing waits here.</p>
-  return (
-    <div className="lane-clear" role="status">
-      <svg viewBox="0 0 48 48" aria-hidden="true">
-        <circle cx="24" cy="24" r="21" />
-        <path d="M14 25 l7 7 l13 -15" />
-      </svg>
-      <span>All clear.</span>
-    </div>
   )
 }
 
