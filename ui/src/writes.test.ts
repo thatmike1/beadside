@@ -73,7 +73,8 @@ function fakeServer() {
     // a status change answers with the issue as bd stored it: a snooze's date is bd's, not the board's guess
     if (path.endsWith('/status')) {
       const defer = body.status === 'deferred' ? (body.until?.startsWith('+') ? STORED_DEFER : body.until) : undefined
-      return Response.json({ issue: { id: 'demo-a', status: body.status, priority: 2, labels: [], ...(defer ? { defer_until: defer } : {}) } })
+      const reason = body.status === 'closed' ? { close_reason: body.reason ?? 'closed from beadside' } : {}
+      return Response.json({ issue: { id: 'demo-a', status: body.status, priority: 2, labels: [], ...(defer ? { defer_until: defer } : {}), ...reason } })
     }
     return Response.json({ issue: { id: 'demo-a', status: 'open', priority: 2, labels: [] } })
   })
@@ -353,6 +354,12 @@ describe('writes', () => {
     await toasts.runUndo()
     expect(sent.at(-1)?.body).toEqual({ status: 'deferred', until: STORED_DEFER })
     expect(cached()).toMatchObject({ status: 'deferred', defer: STORED_DEFER })
+  })
+
+  it('keeps the reason a close stored on the open bead, before the bead is read again', async () => {
+    queryClient.setQueryData(keys.bead('demo-a'), { summary: { ...cached() }, comments: [], closeReason: 'an older reason' })
+    await writes.close(ref, 'the fence is painted')
+    expect(queryClient.getQueryData<{ closeReason: string }>(keys.bead('demo-a'))?.closeReason).toBe('the fence is painted')
   })
 
   it('undoes a reopen by closing with the reason the bead had', async () => {

@@ -88,11 +88,18 @@ export function patchBead(id: string, change: Partial<BeadSummary>): void {
  */
 export function landed(id: string | null, answer: unknown): void {
   if (!id || !answer || typeof answer !== 'object') return
-  const { waits, views, issue } = answer as { waits?: WaitFields | null; views?: CommentView[]; issue?: { id?: string; status?: unknown; defer_until?: unknown } }
+  const { waits, views, issue } = answer as {
+    waits?: WaitFields | null
+    views?: CommentView[]
+    issue?: { id?: string; status?: unknown; defer_until?: unknown; close_reason?: unknown }
+  }
   if (waits && typeof waits === 'object' && waits.id === id) patchBead(id, waits)
   // the snooze date bd stored, not the board's guess, so an undo puts back the date the store had
   if (issue?.id === id && typeof issue.status === 'string') {
     patchBead(id, { defer: typeof issue.defer_until === 'string' && issue.defer_until ? issue.defer_until : null })
+    // and the reason it was closed with, so a reopen right after the close undoes to those words
+    const reason = issue.status === 'closed' && typeof issue.close_reason === 'string' ? issue.close_reason : null
+    if (reason !== null) queryClient.setQueryData<BeadDetail>(keys.bead(id), (detail) => (detail ? { ...detail, closeReason: reason } : detail))
   }
   // a note's answer carries the thread as the reader shows it: the note leads the bead at once
   if (Array.isArray(views) && issue?.id === id) {
