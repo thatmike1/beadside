@@ -2,9 +2,10 @@
    headline steps down to a sentence, the lane colours fade toward grey, the lanes sit on plain
    paper with only a hint of their hue, and the big numbers shrink. chosen in settings (volume),
    set on the root as data-volume before the first paint by index.html. comes after dark.css so
-   it wins over both themes' roles */
+   it wins over both themes' roles. ^='quiet' matches quieter too, which adds the dimming at the
+   foot of this sheet */
 
-:root[data-volume='quiet'] {
+:root[data-volume^='quiet'] {
   --decide: color-mix(in oklab, #c2255c 50%, #7a7d83);
   --reply: color-mix(in oklab, #5f3dc4 50%, #7a7d83);
   --quick: color-mix(in oklab, #c25e00 50%, #7a7d83);
@@ -19,7 +20,7 @@
   --talk-fill: color-mix(in oklab, #f5eed2 30%, #ecede8);
 }
 
-:root[data-theme='dark'][data-volume='quiet'] {
+:root[data-theme='dark'][data-volume^='quiet'] {
   --decide: color-mix(in oklab, #f2709c 45%, #8b8d88);
   --reply: color-mix(in oklab, #a896ff 45%, #8b8d88);
   --quick: color-mix(in oklab, #ff9f45 45%, #8b8d88);
@@ -35,39 +36,103 @@
 }
 
 /* the headline: a sentence, not a poster */
-:root[data-volume='quiet'] .statement h1 {
+:root[data-volume^='quiet'] .statement h1 {
   font-size: clamp(24px, calc(var(--room) * 1.5 / 100), 34px);
   font-weight: 560;
   letter-spacing: -0.03em;
   color: var(--ink-2);
 }
-:root[data-volume='quiet'] .statement .n {
+:root[data-volume^='quiet'] .statement .n {
   font-weight: 620;
 }
-:root[data-volume='quiet'] .statement p {
+:root[data-volume^='quiet'] .statement p {
   margin-top: 6px;
   font-size: 15.5px;
   color: var(--ink-3);
 }
-:root[data-volume='quiet'] .statement p .n {
+:root[data-volume^='quiet'] .statement p .n {
   font-weight: 560;
 }
 
 /* lane numbers about half their size, at the weight of the lane name */
-:root[data-volume='quiet'] .lane-head .lane-count,
-:root[data-volume='quiet'] .max-head .lane-count {
+:root[data-volume^='quiet'] .lane-head .lane-count,
+:root[data-volume^='quiet'] .max-head .lane-count {
   font-size: 34px;
   font-weight: 620;
 }
 
 /* colour the stylesheet cannot reach through a role: home colours and strand dots come in as
    inline values, so they are drained where they are drawn */
-:root[data-volume='quiet'] :is(.strand-lane-head h3, .strand-lane-count b) {
+:root[data-volume^='quiet'] :is(.strand-lane-head h3, .strand-lane-count b) {
   color: color-mix(in oklab, var(--lane) 50%, var(--ink-3));
 }
-:root[data-volume='quiet'] .strand-lane-head {
+:root[data-volume^='quiet'] .strand-lane-head {
   border-bottom-color: color-mix(in oklab, var(--lane) 35%, var(--rule));
 }
-:root[data-volume='quiet'] :is(.thread, .home-icon, .wait-plot) {
+:root[data-volume^='quiet'] :is(.thread, .home-icon, .wait-plot, .row-home) {
   filter: saturate(0.45);
+}
+
+/* ---------- quieter: the page dimmed as well ----------
+   quiet takes the colour out; on dark paper the near-white text and the white button faces
+   still glare. quieter brings the inks and faces down and the colour field to about half */
+
+:root[data-volume='quieter'] {
+  --paper: #e4e5df;
+  --paper-2: #ecede7;
+  --ink: #3b3e42;
+  --ink-2: #5b5e63;
+  --ink-3: #85888c;
+  --surface: #efefea;
+  --surface-hover: #e6e7e1;
+  --ink-hover: #4d5055;
+  --glass: rgba(255, 255, 255, 0.35);
+  --glass-hover: rgba(255, 255, 255, 0.6);
+  --hover: rgba(255, 255, 255, 0.4);
+
+  --decide-fill: color-mix(in oklab, #fde1e6 30%, #dddfd8);
+  --reply-fill: color-mix(in oklab, #e8e2fb 30%, #dddfd8);
+  --quick-fill: color-mix(in oklab, #ffe8cc 30%, #dddfd8);
+  --try-fill: color-mix(in oklab, #e3f1e7 30%, #dddfd8);
+  --talk-fill: color-mix(in oklab, #f5eed2 30%, #dddfd8);
+  --empty-fill: #dcddd7;
+}
+
+:root[data-theme='dark'][data-volume='quieter'] {
+  --paper: #121315;
+  --paper-2: #18191b;
+  --ink: #a9aba6;
+  --ink-2: #8d8f8a;
+  --ink-3: #6d6f6b;
+  --ink-hover: #c2c4bf;
+  --surface: #1d1e21;
+  --surface-hover: #242528;
+  --sh-on: #4b4d51;
+  --line: rgba(232, 233, 228, 0.17);
+  --rule: rgba(232, 233, 228, 0.11);
+  --glass: rgba(255, 255, 255, 0.03);
+  --glass-hover: rgba(255, 255, 255, 0.06);
+
+  --decide: color-mix(in oklab, #f2709c 40%, #6d6f6b);
+  --reply: color-mix(in oklab, #a896ff 40%, #6d6f6b);
+  --quick: color-mix(in oklab, #ff9f45 40%, #6d6f6b);
+  --try: color-mix(in oklab, #62c987 40%, #6d6f6b);
+  --talk: color-mix(in oklab, #e3b93f 40%, #6d6f6b);
+  --stale: color-mix(in oklab, #93a9c2 40%, #6d6f6b);
+
+  --decide-fill: color-mix(in oklab, #3a1b27 25%, #19191c);
+  --reply-fill: color-mix(in oklab, #29223f 25%, #19191c);
+  --quick-fill: color-mix(in oklab, #3a2713 25%, #19191c);
+  --try-fill: color-mix(in oklab, #18301f 25%, #19191c);
+  --talk-fill: color-mix(in oklab, #322a10 25%, #19191c);
+}
+
+:root[data-volume='quieter'] :is(body, .masthead, .max-backdrop)::before {
+  opacity: calc(var(--gradient-o) * 0.55);
+}
+:root[data-theme='dark'][data-volume='quieter'] :is(body, .masthead, .max-backdrop)::before {
+  opacity: calc(var(--gradient-o) * 0.16);
+}
+:root[data-volume='quieter'] :is(.thread, .home-icon, .wait-plot, .row-home, .lane-card img) {
+  filter: saturate(0.45) brightness(0.85);
 }

@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react'
 export type GradientId = 'off' | 'peach' | 'lime' | 'cobalt' | 'overprint'
 export type MotionChoice = 'full' | 'calm' | 'off'
 export type ThemeChoice = 'light' | 'dark' | 'system'
-export type Volume = 'full' | 'quiet'
+export type Volume = 'full' | 'quiet' | 'quieter'
 /** what motion actually runs: the choice, held down to calm when the system asks for less */
 export type Motion = MotionChoice
 
@@ -26,7 +26,8 @@ export interface Settings {
   motion: MotionChoice
   /** the chart beside the headline that shows how long each waiting thing has waited */
   waitChart: 'show' | 'hide'
-  /** full: the page as designed. quiet: the same page turned down, for a tab left open all day */
+  /** full: the page as designed. quiet: the same page turned down, for a tab left open all day.
+   * quieter: quiet, and the page dimmed too: softer text, darker faces, a fainter colour field */
   volume: Volume
 }
 
@@ -101,11 +102,13 @@ export const SETTINGS_PANEL: PanelSection[] = [
         options: [
           { value: 'full', label: 'Full' },
           { value: 'quiet', label: 'Quiet' },
+          { value: 'quieter', label: 'Quieter' },
         ],
-        note: (s) =>
-          s.volume === 'quiet'
-            ? 'Same page, turned down: a smaller headline, muted colours, lanes on plain paper. For a tab you leave open.'
-            : 'Big counts and full lane colours.',
+        note: (s) => {
+          if (s.volume === 'quiet') return 'Same page, turned down: a smaller headline, muted colours, lanes on plain paper. For a tab you leave open.'
+          if (s.volume === 'quieter') return 'Quiet, and the page dimmed too: softer text, darker buttons, a fainter colour behind the page.'
+          return 'Big counts and full lane colours.'
+        },
       },
     ],
   },

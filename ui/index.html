@@ -16,7 +16,7 @@
     var t = s.theme
     if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
     if (t === 'dark') document.documentElement.dataset.theme = 'dark'
-    if (s.volume === 'quiet') document.documentElement.dataset.volume = 'quiet'
+    if (s.volume === 'quiet' || s.volume === 'quieter') document.documentElement.dataset.volume = s.volume
   } catch (e) {}
 </script>
 </head>
