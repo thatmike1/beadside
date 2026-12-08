@@ -1,0 +1,73 @@
+/* quiet: the same page turned down, for a tab left open all day. nothing moves or hides; the
+   headline steps down to a sentence, the lane colours fade toward grey, the lanes sit on plain
+   paper with only a hint of their hue, and the big numbers shrink. chosen in settings (volume),
+   set on the root as data-volume before the first paint by index.html. comes after dark.css so
+   it wins over both themes' roles */
+
+:root[data-volume='quiet'] {
+  --decide: color-mix(in oklab, #c2255c 50%, #7a7d83);
+  --reply: color-mix(in oklab, #5f3dc4 50%, #7a7d83);
+  --quick: color-mix(in oklab, #c25e00 50%, #7a7d83);
+  --try: color-mix(in oklab, #2b7a45 50%, #7a7d83);
+  --talk: color-mix(in oklab, #8a6500 50%, #7a7d83);
+  --stale: color-mix(in oklab, #4f6a8a 50%, #7a7d83);
+
+  --decide-fill: color-mix(in oklab, #fde1e6 30%, #ecede8);
+  --reply-fill: color-mix(in oklab, #e8e2fb 30%, #ecede8);
+  --quick-fill: color-mix(in oklab, #ffe8cc 30%, #ecede8);
+  --try-fill: color-mix(in oklab, #e3f1e7 30%, #ecede8);
+  --talk-fill: color-mix(in oklab, #f5eed2 30%, #ecede8);
+}
+
+:root[data-theme='dark'][data-volume='quiet'] {
+  --decide: color-mix(in oklab, #f2709c 45%, #8b8d88);
+  --reply: color-mix(in oklab, #a896ff 45%, #8b8d88);
+  --quick: color-mix(in oklab, #ff9f45 45%, #8b8d88);
+  --try: color-mix(in oklab, #62c987 45%, #8b8d88);
+  --talk: color-mix(in oklab, #e3b93f 45%, #8b8d88);
+  --stale: color-mix(in oklab, #93a9c2 45%, #8b8d88);
+
+  --decide-fill: color-mix(in oklab, #3a1b27 30%, #1f2023);
+  --reply-fill: color-mix(in oklab, #29223f 30%, #1f2023);
+  --quick-fill: color-mix(in oklab, #3a2713 30%, #1f2023);
+  --try-fill: color-mix(in oklab, #18301f 30%, #1f2023);
+  --talk-fill: color-mix(in oklab, #322a10 30%, #1f2023);
+}
+
+/* the headline: a sentence, not a poster */
+:root[data-volume='quiet'] .statement h1 {
+  font-size: clamp(24px, calc(var(--room) * 1.5 / 100), 34px);
+  font-weight: 560;
+  letter-spacing: -0.03em;
+  color: var(--ink-2);
+}
+:root[data-volume='quiet'] .statement .n {
+  font-weight: 620;
+}
+:root[data-volume='quiet'] .statement p {
+  margin-top: 6px;
+  font-size: 15.5px;
+  color: var(--ink-3);
+}
+:root[data-volume='quiet'] .statement p .n {
+  font-weight: 560;
+}
+
+/* lane numbers about half their size, at the weight of the lane name */
+:root[data-volume='quiet'] .lane-head .lane-count,
+:root[data-volume='quiet'] .max-head .lane-count {
+  font-size: 34px;
+  font-weight: 620;
+}
+
+/* colour the stylesheet cannot reach through a role: home colours and strand dots come in as
+   inline values, so they are drained where they are drawn */
+:root[data-volume='quiet'] :is(.strand-lane-head h3, .strand-lane-count b) {
+  color: color-mix(in oklab, var(--lane) 50%, var(--ink-3));
+}
+:root[data-volume='quiet'] .strand-lane-head {
+  border-bottom-color: color-mix(in oklab, var(--lane) 35%, var(--rule));
+}
+:root[data-volume='quiet'] :is(.thread, .home-icon, .wait-plot) {
+  filter: saturate(0.45);
+}

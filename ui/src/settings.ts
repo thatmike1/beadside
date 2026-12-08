@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react'
 export type GradientId = 'off' | 'peach' | 'lime' | 'cobalt' | 'overprint'
 export type MotionChoice = 'full' | 'calm' | 'off'
 export type ThemeChoice = 'light' | 'dark' | 'system'
+export type Volume = 'full' | 'quiet'
 /** what motion actually runs: the choice, held down to calm when the system asks for less */
 export type Motion = MotionChoice
 
@@ -25,6 +26,8 @@ export interface Settings {
   motion: MotionChoice
   /** the chart beside the headline that shows how long each waiting thing has waited */
   waitChart: 'show' | 'hide'
+  /** full: the page as designed. quiet: the same page turned down, for a tab left open all day */
+  volume: Volume
 }
 
 export const DEFAULTS: Settings = {
@@ -35,6 +38,7 @@ export const DEFAULTS: Settings = {
   gradientStrength: 60,
   motion: 'full',
   waitChart: 'show',
+  volume: 'full',
 }
 
 export const STORAGE_KEY = 'beadside.settings'
@@ -87,6 +91,24 @@ const SWATCH: Record<Exclude<GradientId, 'off'>, string> = {
 }
 
 export const SETTINGS_PANEL: PanelSection[] = [
+  {
+    title: 'Volume',
+    controls: [
+      {
+        kind: 'choice',
+        key: 'volume',
+        label: 'How loud the page is',
+        options: [
+          { value: 'full', label: 'Full' },
+          { value: 'quiet', label: 'Quiet' },
+        ],
+        note: (s) =>
+          s.volume === 'quiet'
+            ? 'Same page, turned down: a smaller headline, muted colours, lanes on plain paper. For a tab you leave open.'
+            : 'Big counts and full lane colours.',
+      },
+    ],
+  },
   {
     title: 'Paper',
     controls: [
@@ -264,6 +286,7 @@ export function applySettings(settings: Settings, root: HTMLElement = document.d
   root.dataset.grain = settings.grainTexture
   root.dataset.gradient = settings.gradient
   root.dataset.motion = effectiveMotion(settings)
+  root.dataset.volume = settings.volume
   const theme = effectiveTheme(settings)
   root.dataset.theme = theme
   // the browser's own chrome (the address bar on a phone) follows the paper

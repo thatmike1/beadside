@@ -8,12 +8,15 @@
 <link rel="icon" href="/favicon.ico">
 <title>beadside</title>
 <script>
-  // the paper's theme before the first paint, so a dark page never flashes white. settings.ts
-  // owns the setting and sets the same attribute again once it loads
+  // the paper's theme and volume before the first paint, so a dark page never flashes white and a
+  // quiet one never flashes loud. settings.ts owns the settings and sets the same attributes again
+  // once it loads
   try {
-    var t = (JSON.parse(localStorage.getItem('beadside.settings') || '{}') || {}).theme
+    var s = JSON.parse(localStorage.getItem('beadside.settings') || '{}') || {}
+    var t = s.theme
     if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
     if (t === 'dark') document.documentElement.dataset.theme = 'dark'
+    if (s.volume === 'quiet') document.documentElement.dataset.volume = 'quiet'
   } catch (e) {}
 </script>
 </head>

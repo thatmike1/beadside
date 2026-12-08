@@ -51,6 +51,17 @@ describe('stored settings', () => {
     expect(dataset['theme']).toBe('light')
   })
 
+  it('start at full volume, and write quiet where css and the first paint read it', () => {
+    expect(DEFAULTS.volume).toBe('full')
+    expect(sanitize({ volume: 'loud' }).volume).toBe('full')
+    const dataset: Record<string, string> = {}
+    const root = { dataset, style: { setProperty: () => {} } } as unknown as HTMLElement
+    applySettings({ ...DEFAULTS, volume: 'quiet' }, root)
+    expect(dataset['volume']).toBe('quiet')
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    expect(html).toContain("s.volume === 'quiet'")
+  })
+
   it('leave no fixed light colour behind for dark mode: every role light mode defines, dark mode defines too', () => {
     const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
     const block = (css: string, selector: string) => {
