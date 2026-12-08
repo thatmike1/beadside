@@ -41,6 +41,21 @@ const DARK = {
   glow: '#29223f',
 }
 
+// the quiet volumes (ui/src/styles/quiet.css) mute the lane colours, and quieter dims the ink
+// too; these are the same color-mix values resolved to hex, since an svg stroke cannot mix
+const QUIET = { ...COLORS, decide: '#a45d6f', try: '#587c65', reply: '#6a63a6', glow: '#ebeaee' }
+const QUIET_DARK = { ...DARK, decide: '#bc8491', try: '#7ea888', reply: '#9793be', glow: '#22212b' }
+const QUIETER = { ...QUIET, ink: '#3b3e42', glow: '#e0e0e3' }
+const QUIETER_DARK = {
+  ...DARK,
+  ink: '#a9aba6',
+  line: 'rgba(232,233,228,0.17)',
+  decide: '#a4737e',
+  try: '#6e9277',
+  reply: '#8380a5',
+  glow: '#1d1b25',
+}
+
 const num = (n) => Number(n.toFixed(3))
 
 /** an svg path of the squircle inside a w x h box, inset by `a`, corner radius `r` */
@@ -272,13 +287,24 @@ ffRule('.toast-host', ['filter: drop-shadow(0 8px 14px rgb(var(--shade) / 0.34))
 ffRule('.settings-panel,\n.manage-panel', ['box-shadow: none', 'filter: drop-shadow(0 18px 22px rgb(var(--shade) / 0.28))'])
 ffRule('.max-panel', ['box-shadow: none'])
 
+/** every stroke again under a root selector, in another palette */
+function strokeSet(root, palette) {
+  const under = (sel) => sel.split(',\n').map((s) => `${root} ${s}`).join(',\n')
+  ffRule(under(pressSel('::after')), [`border-image: var(--sq-edge, ${border(12, 2, 'ink', null, palette)})`])
+  ffRule(under('.press.mini::after'), [`border-image: var(--sq-edge, ${border(9, 2, 'ink', null, palette)})`])
+  for (const [sel, color] of pressEdges) ffRule(under(sel), [`--sq-edge: ${border(12, 2, color, null, palette)}`])
+  for (const [sel, r, bw, color, inner] of BORDERS) ffRule(under(sel), [`border-image: ${border(r, bw, color, inner, palette)}`])
+  for (const [sel, r, bw, color = 'ink'] of RINGS) ffRule(under(sel), [`border-image: ${border(r, bw, color, null, palette)}`])
+}
 ff.push('  /* dark mode: the same strokes in the dark colours */')
-const dark = (sel) => sel.split(',\n').map((s) => `:root[data-theme='dark'] ${s}`).join(',\n')
-ffRule(dark(pressSel('::after')), [`border-image: var(--sq-edge, ${border(12, 2, 'ink', null, DARK)})`])
-ffRule(dark('.press.mini::after'), [`border-image: var(--sq-edge, ${border(9, 2, 'ink', null, DARK)})`])
-for (const [sel, color] of pressEdges) ffRule(dark(sel), [`--sq-edge: ${border(12, 2, color, null, DARK)}`])
-for (const [sel, r, bw, color, inner] of BORDERS) ffRule(dark(sel), [`border-image: ${border(r, bw, color, inner, DARK)}`])
-for (const [sel, r, bw, color = 'ink'] of RINGS) ffRule(dark(sel), [`border-image: ${border(r, bw, color, null, DARK)}`])
+strokeSet(":root[data-theme='dark']", DARK)
+// quiet matches quieter too (^=), and quieter comes after it at the same specificity, so it wins.
+// the light sets say not-dark, or they would outrank the dark set above
+ff.push('  /* the quiet volumes: muted lane colours, and for quieter a dimmed ink */')
+strokeSet(":root:not([data-theme='dark'])[data-volume^='quiet']", QUIET)
+strokeSet(":root[data-theme='dark'][data-volume^='quiet']", QUIET_DARK)
+strokeSet(":root:not([data-theme='dark'])[data-volume='quieter']", QUIETER)
+strokeSet(":root[data-theme='dark'][data-volume='quieter']", QUIETER_DARK)
 
 lines.push(`@supports (not (corner-shape: squircle)) and (clip-path: shape(from 0 0, line to 1px 1px)) {\n${ff.join('\n')}\n}`)
 
