@@ -94,18 +94,26 @@ The reader puts the latest update at the top and the earlier ones under the note
 
 ### the headline convention
 
-Folding is built for comments that open with one plain line saying what happened and what, if anything, the human has to do, followed by a blank line and then the full detail for the next session:
+Folding is built for comments that open with one plain line saying what happened and what, if anything, the human has to do, followed by a blank line and then the full detail for the next session. The detail renders as Markdown and the human scans it, so it reads best in short labelled sections for distinct topics, with paths, ids, hashes and commands in code:
 
-```text
+````markdown
 Shipped the folded comments; nothing for you to do.
 
-Details: commit 4852d04 on master, tests 220/220, checked light, dark and phone width...
+**Landed:** commit `4852d04` on master, tests 220/220, checked light, dark and phone width.
+
+**Undo** if folding hides something it should not:
+```sh
+git revert 4852d04 && pnpm run build
 ```
 
-The headline is for the human skimming the board, so it skips ids, hashes and paths; the detail stays as complete as it would be without the headline, because a later session may read nothing else. Comments written before the convention fold too, to their first line or first sentence. To have your agents adopt it, add a line to their instructions:
+**Next:** the read marker, in `ui/src/components/reader.tsx`.
+````
+
+The headline is for the human skimming the board, so it skips ids, hashes and paths; the detail stays as complete as it would be without the headline, because a later session may read nothing else. Comments written before the convention fold too, to their first line or first sentence, and their bare paths, commit hashes and bead ids still show as code; a bead id that names a bead in the backlog opens it. To have your agents adopt the convention, add these lines to their instructions:
 
 ```markdown
 - Bead comments open with a headline: one plain sentence saying what happened and what, if anything, I have to do. Then a blank line, then the full detail for the next session.
+- The detail is Markdown that I scan: short labelled sections for distinct topics, bullets for lists, paths, ids, hashes and commands named in passing in inline code, and commands to run in a fenced block. Post it with `bd comments add <id> -f /dev/stdin <<'EOF'` (or `-f <file>`), so backticks reach the comment as text.
 ```
 
 ## works with no config
@@ -260,10 +268,10 @@ Flags:
 
 To ask the human a question with fixed options, store it in the bead's metadata instead of a comment: `bd update <id> --metadata @ask.json` with `{"ask": {"question": "...", "options": [{"k": "..."}], "lean": "...", "why": "..."}}`. The answer arrives as a `human-note` comment and the question is stamped answered; remove it with `bd update <id> --unset-metadata ask` once you act on it.
 
-Comments open with one plain line saying what happened and what, if anything, the human has to do; then a blank line and the full detail.
-
 To find a bead from words you remember, run `beadside search <words>` (add `--json` for structured hits); it searches titles, descriptions, notes and comments of every bead, closed ones included.
 ```
+
+For comment layout, copy the lines under [the headline convention](#the-headline-convention) into the same instructions.
 
 ### labelling an existing backlog
 
