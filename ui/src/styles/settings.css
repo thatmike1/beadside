@@ -240,14 +240,15 @@
 }
 .choice-option:has(input:checked) .swatch {
   border-color: var(--ink);
-  box-shadow: 0 0 0 2px var(--paper-2), 0 0 0 4px var(--ink);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .choice.swatched .choice-option:has(input:focus-visible) {
   outline: none;
 }
 .choice.swatched .choice-option:has(input:focus-visible) .swatch {
-  outline: 2px solid var(--reply);
-  outline-offset: 5px;
+  outline: 3px solid var(--reply);
+  outline-offset: 2px;
 }
 
 .settings-foot {
