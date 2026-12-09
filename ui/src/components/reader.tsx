@@ -16,7 +16,8 @@ import { askLive, boxAfterSend, checkState, seenOnOpen } from '../reader-state'
 import { READ_ONLY_WHY, writeTitle } from '../read-only'
 import { NOTE_ASK, pressVerdict, type NoteVerdict } from '../verdict-step'
 import { useLightbox } from './lightbox'
-import { MarkdownText } from './markdown'
+import { type BeadLinks, BeadLinksProvider, MarkdownText } from './markdown'
+import { beadLookup } from '../code-chips'
 import { Reveal } from './reveal'
 import { KitList, shippedText, TryFacts } from './try-kit'
 import { ManageGear } from './reader-manage'
@@ -483,74 +484,83 @@ function ReaderBody({
   const readOnly = model.board.readOnly
   // the bead as the screen shows it now: a write's patch lands here before the detail is read again
   const shown = model.byId.get(summary.id) ?? summary
+  // bead ids in the text open their bead; the lookup is rebuilt only when the backlog changes
+  const openRef = useRef(onOpen)
+  openRef.current = onOpen
+  const beadLinks = useMemo<BeadLinks>(
+    () => ({ find: beadLookup(model.byId.keys()), title: (id) => model.byId.get(id)?.title, open: (id) => openRef.current(id) }),
+    [model.byId],
+  )
 
   return (
-    <div className="reader-grid">
-      <div className="reader-main">
-        <div className="reader-facts">
-          {copy && <span className={`tape w-${wait}`}>{copy.tape}</span>}
-          <span title={`Filed ${fullDate(summary.created)}${summary.closed ? `, done ${fullDate(summary.closed)}` : ''}`}>{statusSentence(summary, detail.closeReason)}</span>
-        </div>
+    <BeadLinksProvider value={beadLinks}>
+      <div className="reader-grid">
+        <div className="reader-main">
+          <div className="reader-facts">
+            {copy && <span className={`tape w-${wait}`}>{copy.tape}</span>}
+            <span title={`Filed ${fullDate(summary.created)}${summary.closed ? `, done ${fullDate(summary.closed)}` : ''}`}>{statusSentence(summary, detail.closeReason)}</span>
+          </div>
 
-        <section className="now" data-fresh={freshNote || undefined} key={freshNote ? latest?.id : 'now'}>
-          {latest ? (
-            <Latest comment={latest} detail={detail} read={read(latest)} onPicture={showPicture} />
-          ) : (
-            <>
-              <p className="now-who">No updates yet</p>
-              {!detail.description && <p className="now-headline">The bead has no description either.</p>}
-            </>
+          <section className="now" data-fresh={freshNote || undefined} key={freshNote ? latest?.id : 'now'}>
+            {latest ? (
+              <Latest comment={latest} detail={detail} read={read(latest)} onPicture={showPicture} />
+            ) : (
+              <>
+                <p className="now-who">No updates yet</p>
+                {!detail.description && <p className="now-headline">The bead has no description either.</p>}
+              </>
+            )}
+          </section>
+
+          {detail.description && (
+            <section className="what">
+              <h2>What it is</h2>
+              <Clamp>
+                <MarkdownText text={detail.description} refs={detail.refs} onPicture={showPicture} />
+              </Clamp>
+            </section>
           )}
-        </section>
 
-        {detail.description && (
-          <section className="what">
-            <h2>What it is</h2>
-            <Clamp>
-              <MarkdownText text={detail.description} refs={detail.refs} onPicture={showPicture} />
-            </Clamp>
-          </section>
-        )}
+          <div className="pics-inline">
+            <PictureBlock detail={detail} onPicture={showPicture} />
+          </div>
 
-        <div className="pics-inline">
-          <PictureBlock detail={detail} onPicture={showPicture} />
+          {detail.ask && <AskBlock detail={detail} shown={shown} clear={clear} readOnly={readOnly} />}
+          {detail.tryKit && <TryBlock detail={detail} shown={shown} readOnly={readOnly} />}
+
+          <NoteBox detail={detail} shown={shown} clear={clear} onClear={setClear} readOnly={readOnly} />
+
+          {(detail.notes || detail.design || detail.acceptance) && (
+            <Fold title="Notes, design and acceptance">
+              {detail.notes && <MarkdownText text={detail.notes} refs={detail.refs} onPicture={showPicture} />}
+              {detail.design && <MarkdownText text={detail.design} refs={detail.refs} onPicture={showPicture} />}
+              {detail.acceptance && <MarkdownText text={detail.acceptance} refs={detail.refs} onPicture={showPicture} />}
+            </Fold>
+          )}
+
+          {earlier.length > 0 && (
+            <section className="history">
+              <h2>Earlier updates</h2>
+              <p className="takeaway">
+                {plural(earlier.length, 'update')} before the latest, newest first. The ones with a chevron open.
+              </p>
+              {earlier.map((comment) => (
+                <EarlierComment key={comment.id} comment={comment} detail={detail} read={read(comment)} onPicture={showPicture} />
+              ))}
+            </section>
+          )}
+
+          <Sessions detail={detail} />
         </div>
 
-        {detail.ask && <AskBlock detail={detail} shown={shown} clear={clear} readOnly={readOnly} />}
-        {detail.tryKit && <TryBlock detail={detail} shown={shown} readOnly={readOnly} />}
-
-        <NoteBox detail={detail} shown={shown} clear={clear} onClear={setClear} readOnly={readOnly} />
-
-        {(detail.notes || detail.design || detail.acceptance) && (
-          <Fold title="Notes, design and acceptance">
-            {detail.notes && <MarkdownText text={detail.notes} refs={detail.refs} onPicture={showPicture} />}
-            {detail.design && <MarkdownText text={detail.design} refs={detail.refs} onPicture={showPicture} />}
-            {detail.acceptance && <MarkdownText text={detail.acceptance} refs={detail.refs} onPicture={showPicture} />}
-          </Fold>
-        )}
-
-        {earlier.length > 0 && (
-          <section className="history">
-            <h2>Earlier updates</h2>
-            <p className="takeaway">
-              {plural(earlier.length, 'update')} before the latest, newest first. The ones with a chevron open.
-            </p>
-            {earlier.map((comment) => (
-              <EarlierComment key={comment.id} comment={comment} detail={detail} read={read(comment)} onPicture={showPicture} />
-            ))}
-          </section>
-        )}
-
-        <Sessions detail={detail} />
-      </div>
-
-      <div className="reader-side">
-        <div className="pics-side">
-          <PictureBlock detail={detail} onPicture={showPicture} />
+        <div className="reader-side">
+          <div className="pics-side">
+            <PictureBlock detail={detail} onPicture={showPicture} />
+          </div>
+          <Links links={detail.links} model={model} onOpen={onOpen} onHome={onHome} />
         </div>
-        <Links links={detail.links} model={model} onOpen={onOpen} onHome={onHome} />
       </div>
-    </div>
+    </BeadLinksProvider>
   )
 }
 

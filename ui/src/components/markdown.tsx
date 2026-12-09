@@ -1,10 +1,23 @@
 // one markdown renderer for descriptions, notes and comments: gfm tables and task lists,
-// single newlines kept as breaks, raw html shown as text, unsafe urls dropped
+// single newlines kept as breaks, raw html shown as text, unsafe urls dropped, bare paths, hashes
+// and bead ids shown as code, and a bead id that names a bead opens it
 
-import { memo } from 'react'
-import Markdown, { type Components } from 'react-markdown'
+import { createContext, memo, useContext, useMemo } from 'react'
+import Markdown, { type Components, type Options } from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
+import { type BeadLookup, remarkCodeChips } from '../code-chips'
+
+/** how markdown reaches the backlog: which bead a word names, its title, and opening it */
+export interface BeadLinks {
+  find: BeadLookup
+  title: (id: string) => string | undefined
+  open: (id: string) => void
+}
+
+const BeadLinksContext = createContext<BeadLinks | null>(null)
+/** wraps the reader, so every markdown block in it can open the beads it names */
+export const BeadLinksProvider = BeadLinksContext.Provider
 
 interface MdNode {
   type: string
@@ -88,7 +101,7 @@ function remarkHtmlAsText() {
   return (tree: MdNode) => walk(tree)
 }
 
-const plugins = [remarkGfm, remarkInlineSteps, remarkBreaks, remarkHtmlAsText]
+const basePlugins = [remarkGfm, remarkInlineSteps, remarkBreaks, remarkHtmlAsText]
 
 const baseComponents: Components = {
   a: ({ node: _node, href, children, ...rest }) =>
@@ -122,8 +135,19 @@ export const MarkdownText = memo(function MarkdownText({
   refs?: Record<string, string>
   onPicture?: (key: string) => void
 }) {
+  const beads = useContext(BeadLinksContext)
+  const plugins = useMemo<NonNullable<Options['remarkPlugins']>>(() => [...basePlugins, [remarkCodeChips, { bead: beads?.find }]], [beads])
   const components: Components = {
     ...baseComponents,
+    code: ({ node, children, ...rest }) => {
+      const id = node?.properties?.dataBead
+      if (typeof id !== 'string' || !beads) return <code {...rest}>{children}</code>
+      return (
+        <button type="button" className="md-bead" title={beads.title(id) ?? id} onClick={() => beads.open(id)}>
+          <code>{children}</code>
+        </button>
+      )
+    },
     img: ({ src, alt }) => {
       const raw = typeof src === 'string' ? src : ''
       const key = refs?.[raw] ?? refs?.[raw.replace(/^\.\//, '')]

@@ -1123,6 +1123,25 @@ code,
   background: none;
   padding: 0;
 }
+/* a bead id in the text: code that opens its bead */
+.md-bead {
+  all: unset;
+  cursor: pointer;
+}
+.md-bead code {
+  text-decoration: underline;
+  text-decoration-color: var(--ink-3);
+  text-underline-offset: 3px;
+}
+.md-bead:hover code {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+.md-bead:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
 .mdtable {
   overflow-x: auto;
 }
