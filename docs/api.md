@@ -222,7 +222,6 @@ The board's own reads (`/api/board`, `/api/beads/:id`) answer `BoardPayload` and
 | POST | `/api/issues/:id/seen` | `{ at: string }` | `{ id, at }`; marks the bead's answer seen. `at` is the answer's own time, an ISO timestamp: `agent_reply.at`, or on a closed bead the later of that and `closed_at` |
 | POST | `/api/stale-picks` | `{ day: string, ids: string[] }` | `InboxState`; stores this device's picks for `day` (at most 10 ids) and answers with the picks that hold, another device's when it drew first |
 | POST | `/api/issues` | `{ title: string, labels?: string[] }` | `{ issue }` quick capture via `bd q` |
-| DELETE | `/api/issues/:id` | | `{ deleted }`; only ids this server process created, otherwise 403. Undo for quick capture |
 
 ## Live updates
 

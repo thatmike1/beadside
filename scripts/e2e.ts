@@ -468,12 +468,22 @@ async function run(): Promise<void> {
       return `${captured}, labels ${labels.join(' ')}`
     })
 
-    await check('capture undo (delete)', async () => {
-      const refused = await send(server, 'DELETE', '/api/issues/e2e-thought')
-      expect(refused.status === 403 && exists('e2e-thought'), `deleting a seeded bead answered ${refused.status}`)
-      okStatus(await send(server, 'DELETE', `/api/issues/${captured}`), 'delete')
-      expect(!exists(captured), `${captured} still exists`)
-      return `${captured} gone, seeded bead refused (403)`
+    await check('capture undo closes, keeping a comment added since', async () => {
+      // another actor follows up on the fresh capture before the human presses undo
+      bd(['comments', 'add', captured, '--author=agent:second', '--', 'I can source the tree'])
+      // the board's undo of a capture: a close with this reason, never a delete
+      okStatus(await send(server, 'POST', `/api/issues/${captured}/status`, { status: 'closed', reason: 'capture undone from beadside' }), 'undo')
+      expect(exists(captured), `${captured} is gone`)
+      const issue = show(captured)
+      expect(issue.status === 'closed' && issue.close_reason === 'capture undone from beadside', `${issue.status} ${issue.close_reason}`)
+      const thread = comments(captured)
+      expect(thread.some((c) => c.author === 'agent:second' && c.text === 'I can source the tree'), `comments ${JSON.stringify(thread)}`)
+      const gone = await send(server, 'DELETE', `/api/issues/${captured}`)
+      expect(gone.status === 404 && exists(captured), `the old delete route answered ${gone.status}`)
+      // and it comes back the way any closed bead does
+      okStatus(await send(server, 'POST', `/api/issues/${captured}/status`, { status: 'open' }), 'reopen')
+      expect(show(captured).status === 'open', `reopened as ${show(captured).status}`)
+      return `${captured} closed with its comment, delete route gone (404), reopened`
     })
 
     await check('seen', async () => {

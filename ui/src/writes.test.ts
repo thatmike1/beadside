@@ -6,7 +6,7 @@ import type { BoardPayload, BeadSummary } from './board-types'
 import { keys, queryClient } from './query'
 import { toasts } from './toasts'
 import { overlayBoard } from './overlays'
-import { writes, writesInFlight, type BeadRef } from './writes'
+import { CAPTURE_UNDONE, writes, writesInFlight, type BeadRef } from './writes'
 
 /** a gate the test opens by hand */
 function opening() {
@@ -51,7 +51,6 @@ function fakeServer() {
       return Response.json({ error }, { status })
     }
     if (path === '/api/issues' && method === 'POST') return Response.json({ issue: { id: 'demo-new1', title: body.title, status: 'open', priority: 2, labels: ['idea'] } })
-    if (method === 'DELETE') return Response.json({ deleted: path.split('/').pop() })
     // a note and an answer answer with the bead's fresh detail, as the server does
     if (/\/(comment|ask\/answer)$/.test(path)) {
       const labels = body.clear ? ['garden', 'from-human'] : ['garden', 'needs-human', 'from-human']
@@ -74,7 +73,8 @@ function fakeServer() {
     if (path.endsWith('/status')) {
       const defer = body.status === 'deferred' ? (body.until?.startsWith('+') ? STORED_DEFER : body.until) : undefined
       const reason = body.status === 'closed' ? { close_reason: body.reason ?? 'closed from beadside' } : {}
-      return Response.json({ issue: { id: 'demo-a', status: body.status, priority: 2, labels: [], ...(defer ? { defer_until: defer } : {}), ...reason } })
+      const id = decodeURIComponent(path.split('/')[3] ?? '')
+      return Response.json({ issue: { id, status: body.status, priority: 2, labels: [], ...(defer ? { defer_until: defer } : {}), ...reason } })
     }
     return Response.json({ issue: { id: 'demo-a', status: 'open', priority: 2, labels: [] } })
   })
@@ -143,58 +143,42 @@ describe('writes', () => {
     expect(sent.slice(2).map((s) => s.body)).toEqual([{ due: '+1w' }, { due: '2026-12-10T00:00:00Z' }])
   })
 
-  it('undoes a capture by deleting the bead it filed', async () => {
+  it('undoes a capture by closing the bead it filed, never deleting it', async () => {
     const result = await writes.capture('paint the fence')
     expect(result.message).toBe('Filed new1 as idea')
     await toasts.runUndo()
-    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(['POST /api/issues', 'DELETE /api/issues/demo-new1'])
+    expect(sent.map((s) => [s.method, s.path, s.body])).toEqual([
+      ['POST', '/api/issues', { title: 'paint the fence' }],
+      ['POST', '/api/issues/demo-new1/status', { status: 'closed', reason: CAPTURE_UNDONE }],
+    ])
+    expect(toasts.get()?.message).toBe('new1 closed, not deleted. Search for it to reopen it')
   })
 
-  it('keeps an undone capture off the board when a read that started before the undo lands after it', async () => {
+  it('shows an undone capture closed at once, as any close shows', async () => {
     await writes.capture('paint the fence')
-    // the board read after the capture is still on its way, and carries the thought
-    const filed = { ...cached(), id: 'demo-new1', short: 'new1', labels: ['idea'] }
-    const withThought = { ...queryClient.getQueryData<BoardPayload>(keys.board)!, beads: [cached(), filed] }
-    queryClient.setQueryData<BoardPayload>(keys.board, withThought)
-    const slow = opening()
-    const reading = queryClient
-      .fetchQuery({ queryKey: keys.board, queryFn: async () => (await slow.promise, overlayBoard(withThought)), staleTime: 0 })
-      .catch(() => null)
+    const filed = { ...cached(), id: 'demo-new1', short: 'new1', labels: ['idea'], status: 'open' as const }
+    queryClient.setQueryData<BoardPayload>(keys.board, (board) => ({ ...board!, beads: [cached(), filed] }))
     const wall = opening()
     gate = wall.promise
     const undoing = toasts.runUndo()
-    const ids = () => queryClient.getQueryData<BoardPayload>(keys.board)!.beads.map((b) => b.id)
+    const thought = () => queryClient.getQueryData<BoardPayload>(keys.board)!.beads.find((b) => b.id === 'demo-new1')
     try {
       await tick()
-      // gone at once, as every other undo shows its change at once
-      expect(ids()).toEqual(['demo-a'])
-      // a read the live stream started while bd deletes still finds the thought in the store
-      await queryClient.fetchQuery({ queryKey: keys.board, queryFn: async () => overlayBoard(withThought), staleTime: 0 })
-      expect(ids()).toEqual(['demo-a'])
-      wall.open()
-      await undoing
-      // the read from before the undo answers last, and must not paint the thought back
-      slow.open()
-      await reading
-      await tick()
-      expect(toasts.get()?.message).toBe('Undone')
-      expect(ids()).toEqual(['demo-a'])
+      expect(thought()?.status).toBe('closed')
     } finally {
-      // a failure here leaves no write hanging for the next test
       wall.open()
-      slow.open()
       await undoing
     }
   })
 
-  it('puts an undone capture back when the delete is refused', async () => {
+  it('puts an undone capture back open when the close is refused', async () => {
     await writes.capture('paint the fence')
-    const filed = { ...cached(), id: 'demo-new1', short: 'new1', labels: ['idea'] }
+    const filed = { ...cached(), id: 'demo-new1', short: 'new1', labels: ['idea'], status: 'open' as const }
     queryClient.setQueryData<BoardPayload>(keys.board, (board) => ({ ...board!, beads: [cached(), filed] }))
     refuse = { status: 500, error: 'the store is busy' }
     await toasts.runUndo()
     expect(toasts.get()?.tone).toBe('error')
-    expect(queryClient.getQueryData<BoardPayload>(keys.board)!.beads.map((b) => b.id)).toEqual(['demo-a', 'demo-new1'])
+    expect(queryClient.getQueryData<BoardPayload>(keys.board)!.beads.find((b) => b.id === 'demo-new1')?.status).toBe('open')
   })
 
   it('sends notes, answers and verdicts with no undo', async () => {

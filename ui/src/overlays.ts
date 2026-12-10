@@ -6,8 +6,6 @@
 import type { BeadDetail, BeadSummary, BoardPayload } from './board-types'
 
 const held = new Map<number, { id: string; change: Partial<BeadSummary> }>()
-/** beads a write is taking out of the store (an undone capture): no read lays them back */
-const hidden = new Map<number, string>()
 let seq = 0
 
 /** holds `change` over bead `id` in every read until the returned release is called */
@@ -19,17 +17,8 @@ export function hold(id: string, change: Partial<BeadSummary>): () => void {
   }
 }
 
-/** keeps bead `id` out of every board read until the returned release is called */
-export function hide(id: string): () => void {
-  const key = ++seq
-  hidden.set(key, id)
-  return () => {
-    hidden.delete(key)
-  }
-}
-
 /** how many changes are held, for tests */
-export const heldCount = (): number => held.size + hidden.size
+export const heldCount = (): number => held.size
 
 const over = (summary: BeadSummary): BeadSummary => {
   let out = summary
@@ -38,9 +27,8 @@ const over = (summary: BeadSummary): BeadSummary => {
 }
 
 export function overlayBoard(board: BoardPayload): BoardPayload {
-  if (held.size === 0 && hidden.size === 0) return board
-  const gone = new Set(hidden.values())
-  return { ...board, beads: (gone.size ? board.beads.filter((b) => !gone.has(b.id)) : board.beads).map(over) }
+  if (held.size === 0) return board
+  return { ...board, beads: board.beads.map(over) }
 }
 
 export function overlayDetail(detail: BeadDetail): BeadDetail {

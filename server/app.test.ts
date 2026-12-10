@@ -352,8 +352,8 @@ describe('writes', () => {
   })
 })
 
-describe('delete', () => {
-  it('refuses ids the board did not create and removes ones it did', async () => {
+describe('capture undo', () => {
+  it('has no delete route: nothing the board filed can be removed from the store', async () => {
     const calls: string[][] = []
     const ok = (stdout: string): RunResult => ({ stdout, stderr: '', code: 0 })
     const runner: Runner = async (args) => {
@@ -386,24 +386,10 @@ describe('delete', () => {
       token: 'tok',
     })
     const headers = { 'x-bd-token': 'tok', 'content-type': 'application/json' }
-    expect((await app.request('/api/issues/repo-old', { method: 'DELETE', headers })).status).toBe(
-      403,
-    )
-    const created = await app.request('/api/issues', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ title: 'x' }),
-    })
+    const created = await app.request('/api/issues', { method: 'POST', headers, body: JSON.stringify({ title: 'x' }) })
     expect(created.status).toBe(200)
-    expect((await app.request('/api/issues/repo-new', { method: 'DELETE' })).status).toBe(403)
-    const res = await app.request('/api/issues/repo-new', { method: 'DELETE', headers })
-    expect(res.status).toBe(200)
-    expect(
-      calls.some((a) => a[0] === 'delete' && a[1] === 'repo-new' && a[2] === '--force'),
-    ).toBe(true)
-    expect((await app.request('/api/issues/repo-new', { method: 'DELETE', headers })).status).toBe(
-      403,
-    )
+    expect((await app.request('/api/issues/repo-new', { method: 'DELETE', headers })).status).toBe(404)
+    expect(calls.some((a) => a[0] === 'delete')).toBe(false)
   })
 })
 

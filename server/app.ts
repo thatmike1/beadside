@@ -369,7 +369,6 @@ export function createBoard(config: AppConfig): Board {
   }
 
   const app = new Hono()
-  const createdHere = new Set<string>()
 
   app.onError((error, c) => {
     if (error instanceof ReadOnlyError) {
@@ -534,17 +533,7 @@ export function createBoard(config: AppConfig): Board {
     const hasLabels = body['labels'] !== undefined && body['labels'] !== null
     const wanted = hasLabels ? stringArray(body['labels'], 'labels') : boardConfig.capture.labels
     const issue = await serialise(() => client.create(title, wanted))
-    createdHere.add(issue.id)
     return c.json({ issue })
-  })
-
-  // undo for quick capture: only beads this process filed can be removed
-  app.delete('/api/issues/:id', async (c) => {
-    const id = c.req.param('id')
-    if (!createdHere.has(id)) throw new BdError('only beads created from this board session can be deleted', 403)
-    await serialise(() => client.remove(id))
-    createdHere.delete(id)
-    return c.json({ deleted: id })
   })
 
   app.post('/api/issues/:id/comment', async (c) => {

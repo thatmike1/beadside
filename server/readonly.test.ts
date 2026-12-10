@@ -58,7 +58,6 @@ describe('read-only guard', () => {
     await expect(client.kvSet('beadside.seen.dev.x-1', '2026-12-02T00:00:00Z')).rejects.toThrow(/not saved: this board is read-only/)
     await expect(client.create('a thought', ['random-thought'])).rejects.toThrow(/not saved: this board is read-only/)
     await expect(client.setStatus('x-1', 'closed')).rejects.toThrow(/not saved: this board is read-only/)
-    await expect(client.remove('x-1')).rejects.toThrow(/not saved: this board is read-only/)
 
     // only the read setStatus does first got through; no write reached the runner
     expect(calls.every((args) => readOnlyRefusal(args) === null)).toBe(true)
