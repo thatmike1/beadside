@@ -143,10 +143,6 @@ function post<T>(path: string, body: unknown): Promise<T> {
   )
 }
 
-function del<T>(path: string): Promise<T> {
-  return withToken((t) => call<T>(path, { method: 'DELETE', headers: { 'x-bd-token': t } }))
-}
-
 const bead = (id: string) => `/api/issues/${encodeURIComponent(id)}`
 
 // ---- reads
@@ -285,11 +281,6 @@ export function setDue(id: string, due: string | null): Promise<{ issue: Issue }
 /** quick capture; the labels default to the config's capture labels */
 export function createIssue(title: string, labels?: string[]): Promise<{ issue: Issue }> {
   return post('/api/issues', labels && labels.length ? { title, labels } : { title })
-}
-
-/** removes a bead this server session filed; the server refuses any other id */
-export function deleteIssue(id: string): Promise<{ deleted: string }> {
-  return del(bead(id))
 }
 
 /** marks the bead's agent reply seen at `at`, the reply's own time */

@@ -8,8 +8,8 @@ export interface Toast {
   id: number
   message: string
   tone: 'plain' | 'error'
-  /** the inverse write behind the undo button, null when there is none */
-  undo: (() => Promise<void>) | null
+  /** the inverse write behind the undo button, null when there is none; it may name what it did */
+  undo: (() => Promise<string | void>) | null
   /** a write is still on its way: no undo, and it stays until the write answers */
   saving: boolean
 }
@@ -23,7 +23,7 @@ export interface ToastStore {
   get(): Toast | null
   subscribe(listener: Listener): () => void
   /** a message, with the inverse action behind an undo when given */
-  show(message: string, undo?: () => Promise<void>): void
+  show(message: string, undo?: () => Promise<string | void>): void
   /** a failure; no undo */
   fail(message: string): void
   /** a write on its way: no undo, no timeout, until the next toast replaces it */
@@ -83,8 +83,8 @@ export function createToastStore(
       seq += 1
       set({ id: seq, message: 'Undoing…', tone: 'plain', undo: null, saving: true })
       try {
-        await undo()
-        store.show('Undone')
+        // an undo that is not a plain reversal (a capture closes) says what it did instead
+        store.show((await undo()) || 'Undone')
       } catch (error) {
         store.fail(error instanceof Error ? `Undo failed: ${error.message}` : 'Undo failed')
       }

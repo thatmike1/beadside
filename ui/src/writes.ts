@@ -11,7 +11,7 @@ import { useMemo } from 'react'
 import * as api from './api'
 import { ApiError, type Status, type Verdict } from './api'
 import type { BeadDetail, BeadSummary, BoardPayload, CommentView, WaitFields } from './board-types'
-import { hide, hold } from './overlays'
+import { hold } from './overlays'
 import { keys, queryClient } from './query'
 import { toasts } from './toasts'
 
@@ -186,39 +186,6 @@ async function holding<T>(id: string | null, change: Partial<BeadSummary> | unde
   }
 }
 
-/**
- * takes bead `id` off the board until `done` settles and the reads after it land, as holding does
- * for a change: a read already on its way started before the removal and still carries the bead,
- * so it is dropped and asked again after. a removal that fails puts the bead back where it was
- */
-async function removing<T>(id: string, work: () => Promise<T>): Promise<T> {
-  await queryClient.cancelQueries({ queryKey: keys.board })
-  const release = hide(id)
-  const was: { bead: BeadSummary | undefined; at: number } = { bead: undefined, at: -1 }
-  queryClient.setQueryData<BoardPayload>(keys.board, (board) => {
-    if (!board) return board
-    was.at = board.beads.findIndex((b) => b.id === id)
-    was.bead = board.beads[was.at]
-    return was.bead ? { ...board, beads: board.beads.filter((b) => b.id !== id) } : board
-  })
-  try {
-    return await work()
-  } catch (error) {
-    // nothing was removed in the store: the bead goes back where it was, unless a read put it back
-    release()
-    const bead = was.bead
-    if (bead) {
-      queryClient.setQueryData<BoardPayload>(keys.board, (board) =>
-        board && !board.beads.some((b) => b.id === id) ? { ...board, beads: [...board.beads.slice(0, was.at), bead, ...board.beads.slice(was.at)] } : board,
-      )
-    }
-    throw error
-  } finally {
-    release()
-    void refresh(id)
-  }
-}
-
 /** writes on their way; while any is, the toast says saving and offers no undo */
 let inFlight = 0
 
@@ -253,8 +220,10 @@ interface Spec {
 interface Inverse {
   call: () => Promise<unknown>
   optimistic?: Partial<BeadSummary>
-  /** the bead this inverse takes out of the store (an undone capture), gone from the board at once */
-  removes?: string
+  /** the bead the inverse writes to when it is not the write's own (a capture's new bead) */
+  id?: string
+  /** what the toast says once the inverse lands, when that is more than a plain "Undone" */
+  done?: string
 }
 
 /**
@@ -291,8 +260,8 @@ async function run(spec: Spec): Promise<WriteResult> {
 const undoing = (id: string | null, inverse: Inverse) => async () => {
   inFlight += 1
   try {
-    if (inverse.removes) await removing(inverse.removes, inverse.call)
-    else await holding(id, inverse.optimistic, inverse.call)
+    await holding(inverse.id ?? id, inverse.optimistic, inverse.call)
+    return inverse.done
   } catch (error) {
     await painted()
     throw error
@@ -316,7 +285,7 @@ const clearedText = (options: ClearOptions) =>
 const STATUS_WORD: Partial<Record<Status, string>> = { closed: 'closed', deferred: 'snoozed', pinned: 'pinned', in_progress: 'in progress', blocked: 'blocked' }
 
 /** what a bead looks like after moving to `status`, as far as the board can tell before the refetch */
-export function statusPatch(bead: BeadRef, status: Status, until: string | null, now = new Date()): Partial<BeadSummary> {
+export function statusPatch(bead: Pick<BeadRef, 'status' | 'snoozed'>, status: Status, until: string | null, now = new Date()): Partial<BeadSummary> {
   if (status === 'closed') return { status, wait: null, readyToTry: false, snoozed: false }
   if (status === 'deferred') {
     // a date bd reads relative to now shows as such; anything else waits for the server
@@ -350,6 +319,9 @@ export function statusInverse(id: string, before: BeadRef): Inverse {
   }
   return { call: () => api.setStatus(id, back, extra), optimistic }
 }
+
+/** the close reason a capture's undo leaves on the bead */
+export const CAPTURE_UNDONE = 'capture undone from beadside'
 
 export const writes = {
   /** a note from the human; `clear` takes the waiting labels off (the detail's `clearable`) */
@@ -478,7 +450,10 @@ export const writes = {
     })
   },
 
-  /** quick capture with the config's capture labels, or the given ones; undo deletes it again */
+  /**
+   * quick capture with the config's capture labels, or the given ones. undo closes it, never
+   * deletes it: by then someone may have commented on it, and a closed bead can be reopened
+   */
   capture(title: string, labels?: string[]): Promise<WriteResult> {
     return run({
       id: null,
@@ -489,8 +464,14 @@ export const writes = {
       },
       saving: 'Filing it…',
       undo: (answer) => {
-        const id = (answer as { issue: api.Issue }).issue.id
-        return { call: () => api.deleteIssue(id), removes: id }
+        const issue = (answer as { issue: api.Issue }).issue
+        const short = shortOf(issue.id)
+        return {
+          id: issue.id,
+          call: () => api.setStatus(issue.id, 'closed', { reason: CAPTURE_UNDONE }),
+          optimistic: statusPatch(issue, 'closed', null),
+          done: `${short} closed, not deleted. Search for it to reopen it`,
+        }
       },
     })
   },

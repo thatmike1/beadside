@@ -817,11 +817,6 @@ export class BeadsClient {
     if (!ID_PATTERN.test(id)) throw new BdError('bd q did not return an issue id')
     return this.issue(id)
   }
-
-  /** removes a bead outright with `bd delete --force`; the app limits this to beads it created itself */
-  async remove(id: string): Promise<void> {
-    await this.run(['delete', assertId(id), '--force'])
-  }
 }
 
 /** one edge as `bd export` writes it: issue_id depends on depends_on_id, of a kind */
