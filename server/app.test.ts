@@ -58,7 +58,7 @@ let repo: string
 let testConfig: ResolvedBoardConfig
 
 /** an app wired to a BeadsClient whose bd calls are canned and recorded */
-function appFor(configOverrides?: Partial<ResolvedBoardConfig>) {
+function appFor(configOverrides?: Partial<ResolvedBoardConfig>, failLabelOnce = false) {
   const calls: string[][] = []
   const runner: Runner = async (args): Promise<RunResult> => {
     calls.push(args)
@@ -67,6 +67,10 @@ function appFor(configOverrides?: Partial<ResolvedBoardConfig>) {
     if (args[0] === 'show') {
       if (args[1] === 'repo-missing') return { stdout: '', stderr: 'no issue found', code: 1 }
       return ok(JSON.stringify([{ ...issueRecord(), ...(args.includes('--include-comments') ? { comments: thread } : {}) }]))
+    }
+    if (failLabelOnce && args[0] === 'update') {
+      failLabelOnce = false
+      return { stdout: '', stderr: 'label unavailable', code: 1 }
     }
     if (args[0] === 'comments') return ok(JSON.stringify(thread))
     if (args[0] === 'q') return ok('repo-abc\n')
@@ -267,6 +271,21 @@ describe('search', () => {
 })
 
 describe('writes', () => {
+  it('finishes a failed note label once without repeating the comment', async () => {
+    const { app, calls } = appFor(undefined, true)
+    const send = (submission: string) => app.request(post('/api/issues/repo-abc/comment', { text: 'try cedar', submission }))
+    const comments = () => calls.filter(([cmd, op]) => cmd === 'comments' && op === 'add')
+    const partial = await send('first')
+    expect(partial.status).toBe(502)
+    expect(await partial.text()).toContain('Your note is saved')
+    expect((await send('first')).ok).toBe(true)
+    expect(comments()).toHaveLength(1)
+    expect(calls.filter(([cmd]) => cmd === 'update')).toHaveLength(2)
+    expect((await send('first')).ok).toBe(true)
+    expect((await send('second')).ok).toBe(true)
+    expect(comments()).toHaveLength(2)
+  })
+
   it('comments and returns the refreshed detail', async () => {
     const { app, calls } = appFor()
     const response = await app.request(
@@ -395,14 +414,14 @@ describe('capture undo', () => {
 
 describe('live updates', () => {
   /** a live board over a scripted journal; `exports` counts every `bd export` */
-  function liveBoard(options: { reconcileMs?: number } = {}) {
+  function liveBoard(options: { reconcileMs?: number; until?: string } = {}) {
     let exports = 0
     let title = 'a bead'
     let handlers: FollowHandlers | null = null
     const runner: Runner = async (args) => {
       if (args[0] === 'export') {
         exports += 1
-        return ok(`${JSON.stringify({ _type: 'issue', ...issueRecord({ title }) })}\n`)
+        return ok(`${JSON.stringify({ _type: 'issue', ...issueRecord({ title, defer_until: options.until }) })}\n`)
       }
       return ok('')
     }
@@ -465,6 +484,22 @@ describe('live updates', () => {
     expect(await reading).toEqual(['state', 'changed'])
     expect(exports()).toBe(before + 1)
     board.close()
+  })
+
+  it('wakes snoozed work and notifies a live reader without a journal event', async () => {
+    const { board, exports } = liveBoard({ until: new Date(Date.now() + 250).toISOString() })
+    const read = async () => (await json<{ beads: { snoozed: boolean }[] }>(await board.app.request('/api/board'))).beads[0]!.snoozed
+    try {
+      await settle()
+      expect(await read()).toBe(true)
+      const before = exports()
+      const events = await readUntil(await board.app.request('/api/events'), 'changed', 700)
+      expect(await read()).toBe(false)
+      expect(events).toEqual(['state', 'changed'])
+      expect(exports()).toBe(before)
+    } finally {
+      board.close()
+    }
   })
 
   it('serves list reads from the cache while live', async () => {

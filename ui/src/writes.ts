@@ -302,7 +302,7 @@ export function statusPatch(bead: Pick<BeadRef, 'status' | 'snoozed'>, status: S
 export function statusInverse(id: string, before: BeadRef): Inverse {
   const back = before.status
   // a snooze with its date comes back with the same date
-  const until = back === 'deferred' && before.defer ? before.defer : undefined
+  const until = before.defer ?? undefined
   const optimistic: Partial<BeadSummary> = {
     status: back,
     ...(before.defer !== undefined ? { defer: before.defer } : {}),
@@ -323,15 +323,26 @@ export function statusInverse(id: string, before: BeadRef): Inverse {
 /** the close reason a capture's undo leaves on the bead */
 export const CAPTURE_UNDONE = 'capture undone from beadside'
 
+// A failed draft keeps its submission id until it saves or the user changes it.
+const pendingNotes = new Map<string, { text: string; clear: boolean; submission: string }>()
+
 export const writes = {
   /** a note from the human; `clear` takes the waiting labels off (the detail's `clearable`) */
-  note(bead: Pick<BeadSummary, 'id' | 'short'>, text: string, options: ClearOptions = {}): Promise<WriteResult> {
-    return run({
+  async note(bead: Pick<BeadSummary, 'id' | 'short'>, text: string, options: ClearOptions = {}): Promise<WriteResult> {
+    const prior = pendingNotes.get(bead.id)
+    const clear = !!options.clear
+    const draft = prior && prior.text === text && prior.clear === clear
+      ? prior
+      : { text, clear, submission: crypto.getRandomValues(new Uint32Array(4)).join('-') }
+    pendingNotes.set(bead.id, draft)
+    const result = await run({
       id: bead.id,
-      call: () => api.postComment(bead.id, text, options.clear),
+      call: () => api.postComment(bead.id, text, draft.submission, options.clear),
       message: `Note on ${bead.short}${clearedText(options)}`,
       saving: `Saving your note on ${bead.short}…`,
     })
+    if (result.saved && pendingNotes.get(bead.id) === draft) pendingNotes.delete(bead.id)
+    return result
   },
 
   /** answers the stored question with one of its options or free text */
@@ -346,7 +357,7 @@ export const writes = {
   },
 
   /** works closes it; broken hands it back to agents; cant keeps it ready to try. broken and cant need a note */
-  verdict(bead: Pick<BeadSummary, 'id' | 'short'> & { title?: string }, verdict: Verdict, note?: string): Promise<WriteResult> {
+  verdict(bead: Pick<BeadSummary, 'id' | 'short' | 'tryRevision'> & { title?: string }, verdict: Verdict, note?: string): Promise<WriteResult> {
     // the run-through has moved on by the time this answers, so the toast names the check
     const what = bead.title ? `“${bead.title}” (${bead.short})` : bead.short
     const message =
@@ -357,7 +368,7 @@ export const writes = {
           : `${what}: noted what stopped you, still ready to try`
     return run({
       id: bead.id,
-      call: () => api.sendVerdict(bead.id, verdict, note),
+      call: () => api.sendVerdict(bead.id, bead.tryRevision, verdict, note),
       message,
       saving: `Saving your verdict on ${bead.short}…`,
       failed: (reason) => `Your verdict on ${what} did not save: ${reason}`,

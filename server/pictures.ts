@@ -143,6 +143,11 @@ export class PictureIndex {
     return real
   }
 
+  /** The exact local image named by a check, without fuzzy name matching. */
+  imagePath(path: string): string | null {
+    return isAbsolute(path) && IMAGE_EXTENSIONS.has(extname(path).toLowerCase()) ? this.allowed(path, true) : null
+  }
+
   /** an absolute candidate for a reference against one base, `~` expanded */
   private candidates(ref: string, contextDirs: string[]): string[] {
     const clean = ref.replace(/^\.\//, '')

@@ -32,6 +32,7 @@ export const fakeBead = (id: string, extra: Partial<BeadSummary> = {}): BeadSumm
   readyToTry: false,
   snoozed: false,
   shipped: null,
+  tryRevision: null,
   tryTitle: null,
   filedBy: { kind: 'you', name: '' },
   unreadNote: false,

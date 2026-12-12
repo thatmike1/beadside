@@ -2,6 +2,7 @@
 // metadata (what to try, where, what success looks like). the human gives one of three verdicts
 // and each has fixed effects on the bead; see "ready to try" in the README. the kit is read
 // leniently, since agents write it by hand
+import { createHash } from 'node:crypto'
 import { BdError, type Comment, type Issue, type IssueWithComments } from './bd'
 
 export const VERDICTS = ['works', 'broken', 'cant'] as const
@@ -45,6 +46,7 @@ export interface TryKit {
 
 /** one bead's check as `/api/tries` lists it */
 export interface TryEntry {
+  revision: string
   id: string
   title: string
   status: Issue['status']
@@ -150,6 +152,12 @@ export function parseTry(metadata: unknown, key: string): TryKit | null {
     steps,
     last: parseLast(r['last']),
   }
+}
+
+// Hash the normalized instructions, independent of JSON key order and our own verdict bookkeeping.
+export function tryRevision(issue: Pick<Issue, 'id' | 'title'>, kit: TryKit | null): string {
+  const check = kit ? { ...kit, last: undefined } : null
+  return createHash('sha256').update(JSON.stringify([issue.id, issue.title, check])).digest('hex')
 }
 
 /** throws unless `value` is one of the three verdicts */
@@ -284,7 +292,8 @@ export function tryEntries(corpus: IssueWithComments[], label: string, key: stri
   const out: TryEntry[] = []
   for (const { issue } of corpus) {
     if (issue.status === 'closed' || !issue.labels.includes(label) || isDeferred(issue, now)) continue
-    out.push({ id: issue.id, title: issue.title, status: issue.status, labels: [...issue.labels], try: parseTry(issue['metadata'], key) })
+    const kit = parseTry(issue['metadata'], key)
+    out.push({ id: issue.id, title: issue.title, status: issue.status, labels: [...issue.labels], try: kit, revision: tryRevision(issue, kit) })
   }
   const app = (e: TryEntry) => e.try?.app ?? '￿'
   return out.sort((a, b) => app(a).localeCompare(app(b)) || (a.try?.title ?? a.title).localeCompare(b.try?.title ?? b.title))

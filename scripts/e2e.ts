@@ -266,7 +266,8 @@ async function run(): Promise<void> {
     })
 
     await check('verdict works', async () => {
-      okStatus(await send(server, 'POST', '/api/issues/e2e-try-works/try/verdict', { verdict: 'works' }), 'verdict')
+      const { summary } = await (await fetch(`${server.url}/api/beads/e2e-try-works`)).json() as { summary: { tryRevision: string } }
+      okStatus(await send(server, 'POST', '/api/issues/e2e-try-works/try/verdict', { revision: summary.tryRevision, verdict: 'works' }), 'verdict')
       const issue = show('e2e-try-works')
       expect(issue.status === 'closed', `status ${issue.status}`)
       expect(!(issue.labels ?? []).includes('try-it'), `labels ${issue.labels}`)
@@ -276,9 +277,10 @@ async function run(): Promise<void> {
     })
 
     await check('verdict broken', async () => {
-      const refused = await send(server, 'POST', '/api/issues/e2e-try-broken/try/verdict', { verdict: 'broken' })
+      const { summary } = await (await fetch(`${server.url}/api/beads/e2e-try-broken`)).json() as { summary: { tryRevision: string } }
+      const refused = await send(server, 'POST', '/api/issues/e2e-try-broken/try/verdict', { revision: summary.tryRevision, verdict: 'broken' })
       expect(refused.status === 400, `broken without a note answered ${refused.status}`)
-      okStatus(await send(server, 'POST', '/api/issues/e2e-try-broken/try/verdict', { verdict: 'broken', note: 'it sticks halfway' }), 'verdict')
+      okStatus(await send(server, 'POST', '/api/issues/e2e-try-broken/try/verdict', { revision: summary.tryRevision, verdict: 'broken', note: 'it sticks halfway' }), 'verdict')
       const issue = show('e2e-try-broken')
       const labels = issue.labels ?? []
       expect(issue.status !== 'closed', 'closed')
@@ -288,11 +290,25 @@ async function run(): Promise<void> {
     })
 
     await check("verdict couldn't check", async () => {
-      okStatus(await send(server, 'POST', '/api/issues/e2e-try-cant/try/verdict', { verdict: 'cant', note: 'away from home' }), 'verdict')
+      const { summary } = await (await fetch(`${server.url}/api/beads/e2e-try-cant`)).json() as { summary: { tryRevision: string } }
+      okStatus(await send(server, 'POST', '/api/issues/e2e-try-cant/try/verdict', { revision: summary.tryRevision, verdict: 'cant', note: 'away from home' }), 'verdict')
       const labels = show('e2e-try-cant').labels ?? []
       expect(labels.includes('try-it') && labels.includes('from-human'), `labels ${labels}`)
       return `try-it kept, flagged: ${labels.join(' ')}`
     })
+
+    for (const status of ['in_progress', 'blocked']) {
+      await check(`undo snooze to ${status}`, async () => {
+        const path = '/api/issues/e2e-snooze/status'
+        okStatus(await send(server, 'POST', path, { status }), 'prepare')
+        okStatus(await send(server, 'POST', path, { status: 'deferred', until: '+4w' }), 'snooze')
+        expect(!!show('e2e-snooze').defer_until, 'missing defer date')
+        okStatus(await send(server, 'POST', path, { status }), 'undo')
+        const after = show('e2e-snooze')
+        expect(after.status === status && !after.defer_until, `${after.status} ${after.defer_until}`)
+        return `${status}, defer date cleared`
+      })
+    }
 
     await check('status close, with reason', async () => {
       okStatus(await send(server, 'POST', '/api/issues/e2e-close/status', { status: 'closed', reason: 'given back' }), 'close')

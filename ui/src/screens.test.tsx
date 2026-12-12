@@ -270,8 +270,8 @@ beforeEach(() => {
     fakeBead('demo-a', { title: 'Paint the fence', wait: 'decide', waitAt: iso(now - DAY), labels: ['needs-human'] }),
     fakeBead('demo-b', { title: 'Fix the gate' }),
     fakeBead('demo-c', { title: 'Order the seeds' }),
-    fakeBead('demo-t', { title: 'Ship the lamp', tryTitle: 'Switch the lamp on at dusk', wait: 'try', readyToTry: true, labels: ['try-it'] }),
-    fakeBead('demo-u', { title: 'Ship the bell', tryTitle: 'Ring the bell twice', wait: 'try', readyToTry: true, labels: ['try-it'] }),
+    fakeBead('demo-t', { title: 'Ship the lamp', tryTitle: 'Switch the lamp on at dusk', wait: 'try', tryRevision: 'fixture', readyToTry: true, labels: ['try-it'] }),
+    fakeBead('demo-u', { title: 'Ship the bell', tryTitle: 'Ring the bell twice', wait: 'try', tryRevision: 'fixture', readyToTry: true, labels: ['try-it'] }),
     fakeBead('demo-d', { title: 'Renew the permit', due: iso(now - 3 * DAY) }),
     fakeBead('demo-r', { title: 'Sort the shed', wait: 'reply', reply: { at: iso(now - DAY), name: 'Claude' } }),
     fakeBead('demo-s', { title: 'Sweep the attic', updated: iso(now - 60 * DAY) }),
@@ -414,19 +414,20 @@ describe('the reader', () => {
 describe('the run-through', () => {
   it('gives a verdict, names the check in the toast and moves on to the next', async () => {
     await mount('#/try')
-    await until(() => !!host.querySelector('.run-title'), 'the first check')
+    await until(() => host.querySelector<HTMLButtonElement>('.verdict.good')?.disabled === false, 'the first check and its verdict buttons')
     const first = text('.run-title')
     expect(['Switch the lamp on at dusk', 'Ring the bell twice']).toContain(first)
     await click(button(/^Works/, one('.verdicts')))
     await until(() => /works, closed/.test(toasts.get()?.message ?? ''), 'the toast')
     expect(toasts.get()?.message).toContain(`“${first}”`)
+    expect(sent.find((w) => w.path.endsWith('/try/verdict'))?.body).toMatchObject({ revision: 'fixture' })
     await until(() => text('.run-title') !== first && text('.run-title') !== '', 'the next check')
     expect(all('.run-title')).toHaveLength(1)
   })
 
   it('keeps an unsent verdict note on its check while another check is looked at', async () => {
     await mount('#/try')
-    await until(() => !!host.querySelector('.run-title'), 'the first check')
+    await until(() => host.querySelector<HTMLButtonElement>('.verdict.good')?.disabled === false, 'the first check and its verdict buttons')
     const first = text('.run-title')
     await click(button(/^Still broken/, one('.verdicts')))
     await until(() => !!host.querySelector('.verdict-note textarea'), 'the note box')

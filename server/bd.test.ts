@@ -258,13 +258,35 @@ describe('status transitions', () => {
     const a = clientFor('open', { assignee: 'agent:codex' }, 'human:alice')
     await a.client.setStatus('repo-abc', 'closed')
     expect(write(a.calls)).toEqual([
-      ['update', 'repo-abc', '--assignee', '', '--force'],
+      ['update', 'repo-abc', '--assignee', '', '--if-assignee=agent:codex'],
       ['close', 'repo-abc', '--reason', 'closed from beadside'],
     ])
 
     const b = clientFor('open', { assignee: 'human:alice' }, 'human:alice')
     await b.client.setStatus('repo-abc', 'closed')
     expect(write(b.calls)).toEqual([['close', 'repo-abc', '--reason', 'closed from beadside']])
+  })
+
+  it('keeps an intervening claim when the close fails', async () => {
+    let holder = 'agent:early'
+    const { runner } = fake((args) => {
+      if (args[0] === 'show') return JSON.stringify([issueRecord({ assignee: holder })])
+      if (args[0] === 'close') {
+        holder = 'agent:late'
+        return { stdout: '', stderr: 'cannot close repo-abc: 1 open child issue(s)', code: 1 }
+      }
+      if (args.includes('--if-assignee=') && holder) return { stdout: '', stderr: 'assignee mismatch', code: 13 }
+      holder = args.find((arg) => arg.startsWith('--assignee='))?.slice(11) ?? ''
+      return ''
+    })
+    await expect(new BeadsClient('/repo', runner).setStatus('repo-abc', 'closed')).rejects.toThrow()
+    expect(holder).toBe('agent:late')
+  })
+
+  it.each(['in_progress', 'blocked'] as const)('clears the snooze on return to %s', async (status) => {
+    const { client, calls } = clientFor('deferred', { defer_until: '2099-01-01T00:00:00Z' })
+    await client.setStatus('repo-abc', status)
+    expect(write(calls)).toEqual([['update', 'repo-abc', '--status', status, '--defer=']])
   })
 
   it('puts the claim back when bd refuses the close, so a refused close changes nothing', async () => {
@@ -278,9 +300,9 @@ describe('status transitions', () => {
     const client = new BeadsClient('/repo', runner, { actor: 'human:alice' })
     await expect(client.setStatus('repo-abc', 'closed')).rejects.toThrow(/open bead under it/)
     expect(write(calls)).toEqual([
-      ['update', 'repo-abc', '--assignee', '', '--force'],
+      ['update', 'repo-abc', '--assignee', '', '--if-assignee=agent:codex'],
       ['close', 'repo-abc', '--reason', 'closed from beadside'],
-      ['update', 'repo-abc', '--assignee=agent:codex', '--force'],
+      ['update', 'repo-abc', '--assignee=agent:codex', '--if-assignee='],
     ])
   })
 

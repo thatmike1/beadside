@@ -185,12 +185,21 @@ describe('writes', () => {
     await writes.note(ref, 'go ahead', { clear: true })
     expect(toasts.get()?.undo).toBeNull()
     await writes.answer(ref, 'blue')
-    await writes.verdict(ref, 'cant', 'no phone here')
+    await writes.verdict({ ...ref, tryRevision: 'shown' }, 'cant', 'no phone here')
     expect(sent.map((s) => [s.path, s.body])).toEqual([
-      ['/api/issues/demo-a/comment', { text: 'go ahead', clear: true }],
+      ['/api/issues/demo-a/comment', { submission: expect.any(String), text: 'go ahead', clear: true }],
       ['/api/issues/demo-a/ask/answer', { text: 'blue' }],
-      ['/api/issues/demo-a/try/verdict', { verdict: 'cant', note: 'no phone here' }],
+      ['/api/issues/demo-a/try/verdict', { revision: 'shown', verdict: 'cant', note: 'no phone here' }],
     ])
+  })
+
+  it('reuses a failed note submission only until it saves', async () => {
+    refuse = { status: 500, error: 'lost reply' }
+    for (let n = 0; n < 3; n++) await writes.note(ref, 'same note')
+    const ids = sent.map(({ body }) => (body as { submission: string }).submission)
+    expect(ids[0]).toBeTruthy()
+    expect(ids[1]).toBe(ids[0])
+    expect(ids[2]).not.toBe(ids[0])
   })
 
   it('fetches the new token once when the server restarted', async () => {
@@ -330,7 +339,7 @@ describe('writes', () => {
 
   it('names the check when a verdict fails after the run-through moved on', async () => {
     refuse = { status: 409, error: 'demo-a is closed: the check is already settled' }
-    const result = await writes.verdict({ id: 'demo-a', short: 'a', title: 'Open the gate' }, 'works')
+    const result = await writes.verdict({ id: 'demo-a', short: 'a', title: 'Open the gate', tryRevision: 'shown' }, 'works')
     expect(result.saved).toBe(false)
     expect(toasts.get()).toMatchObject({ tone: 'error', message: 'Your verdict on “Open the gate” (a) did not save: demo-a is closed: the check is already settled' })
   })
@@ -409,7 +418,7 @@ describe('writes', () => {
         seen.push({ board: cached().status, bead: detail().summary.status, ready: cached().readyToTry, latest: detail().comments.at(-1)?.headline })
       }
     })
-    const result = await writes.verdict({ id: 'demo-a', short: 'a', title: 'Open the gate' }, 'works')
+    const result = await writes.verdict({ id: 'demo-a', short: 'a', title: 'Open the gate', tryRevision: 'shown' }, 'works')
     stop()
     expect(result.saved).toBe(true)
     expect(seen.length).toBeGreaterThan(0)
@@ -417,7 +426,7 @@ describe('writes', () => {
   })
 
   it('names the check in the toast of a verdict that saved, as a failure does', async () => {
-    await writes.verdict({ id: 'demo-a', short: 'a', title: 'Open the gate' }, 'works')
+    await writes.verdict({ id: 'demo-a', short: 'a', title: 'Open the gate', tryRevision: 'shown' }, 'works')
     expect(toasts.get()?.message).toBe('“Open the gate” (a) works, closed')
   })
 

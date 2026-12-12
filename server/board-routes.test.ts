@@ -358,7 +358,7 @@ describe('--read-only', () => {
       ['/api/issues/demo-call/keep', {}],
       ['/api/issues/demo-call/due', { due: '+1w' }],
       ['/api/issues/demo-ask/ask/answer', { text: 'blue' }],
-      ['/api/issues/demo-try/try/verdict', { verdict: 'works' }],
+      ['/api/issues/demo-try/try/verdict', { verdict: 'works', revision: find(await board(app), 'demo-try').tryRevision }],
       ['/api/issues/demo-reply/seen', { at: '2026-11-28T10:00:00Z' }],
       ['/api/stale-picks', { day: '2026-12-03', ids: ['demo-talk'] }],
       ['/api/issues', { title: 'a new idea' }],

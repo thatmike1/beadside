@@ -111,6 +111,8 @@ export interface BeadSummary {
   shipped: string | null
   /** for a bead ready to try, the check's own title from its kit, so a heading never swaps when the kit loads */
   tryTitle: string | null
+  /** the version of the check displayed, sent back with a verdict */
+  tryRevision: string | null
   /** who wrote the bead down, from created_by and, when that is a shared name, the text */
   filedBy: FiledBy
   /** your note an agent has not read yet (it carries note.addLabel) */

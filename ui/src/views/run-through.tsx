@@ -59,6 +59,7 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
   const found = tries.findIndex((b) => b.id === currentId)
   const index = found >= 0 ? found : 0
   const current: BeadSummary | undefined = tries[index]
+  const detail = useDetail(current?.id ?? null)
   // the open note and its words are the reader's own drafts for the check, by bead: looking at
   // another check and coming back finds them, and so does opening the bead in the reader
   const [askingDraft, setAskingDraft] = useDraft(`verdict-asking:${current?.id ?? ''}`)
@@ -93,7 +94,7 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
       if (after !== null) goTo(after)
       return
     }
-    if (readOnly || inFlight[bead.id] || (left.has(bead.id) && !failures[bead.id])) return
+    if (!detail.data?.summary.tryRevision || readOnly || inFlight[bead.id] || (left.has(bead.id) && !failures[bead.id])) return
     // works and still broken settle a check once: back on it before the board drops it, the keys stay quiet
     if ((given[bead.id] === 'works' || given[bead.id] === 'broken') && !failures[bead.id]) return
     const step = pressVerdict(asking, note, verdict)
@@ -115,7 +116,7 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
       if (shownId.current === bead.id && after !== null) setCurrentId(tries[after]!.id)
     }, MOVE_ON_MS)
     // the toast names the check as its card does
-    const result = await writes.verdict({ ...bead, title: bead.tryTitle || bead.title }, step.verdict, step.note)
+    const result = await writes.verdict({ ...detail.data.summary, title: detail.data.tryKit?.title || detail.data.summary.title }, step.verdict, step.note)
     setInFlight(({ [bead.id]: _, ...rest }) => rest)
     // a verdict that saved is the end of this try: its ticks go. a failed one keeps them for another go
     if (result.saved) dropDraft(`try-ticks:${bead.id}`)
@@ -204,6 +205,7 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
       <TryOne
         key={current.id}
         bead={current}
+        detail={detail}
         model={model}
         verdict={given[current.id]}
         settled={left.has(current.id) && !failures[current.id]}
@@ -234,6 +236,7 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
 
 function TryOne({
   bead,
+  detail,
   model,
   verdict,
   settled,
@@ -257,6 +260,7 @@ function TryOne({
   elsewhere: { id: string; title: string; verdict: 'works' | NoteVerdict; message: string }[]
   onBack: (id: string) => void
   bead: BeadSummary
+  detail: ReturnType<typeof useDetail>
   model: Model
   verdict: Verdict | undefined
   /** off the board already: a verdict here or elsewhere settled it */
@@ -275,7 +279,7 @@ function TryOne({
   position: number
   total: number
 }) {
-  const { data, isLoading } = useDetail(bead.id)
+  const { data, isLoading } = detail
   const lightbox = useLightbox()
   // the steps ticked so far are kept per check beside the drafts: another check and back finds them
   const [ticked, setTicked] = useDraftSet(`try-ticks:${bead.id}`)
@@ -359,7 +363,7 @@ function TryOne({
           <div className="verdicts">
             {VERDICTS.map((v) => {
               const writesNow = v.value !== 'skip'
-              const off = writesNow && (readOnly || settled || sending || (asking === v.value && !note.trim()))
+              const off = writesNow && (!data?.summary.tryRevision || readOnly || settled || sending || (asking === v.value && !note.trim()))
               return (
                 <button
                   key={v.value}

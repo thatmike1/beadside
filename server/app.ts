@@ -3,7 +3,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { extname, isAbsolute } from 'node:path'
 import { Readable } from 'node:stream'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
@@ -38,6 +37,7 @@ import {
   parseTry,
   rawTry,
   tryEntries,
+  tryRevision,
   unfinishedWorks,
   verdictComment,
   verdictPosted,
@@ -162,17 +162,6 @@ function stringArray(value: unknown, what: string): string[] {
   return value as string[]
 }
 
-/** what a check's kit image may be, by extension */
-const IMAGE_TYPES: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.avif': 'image/avif',
-  '.svg': 'image/svg+xml',
-}
-
 /** how long a search may reuse the last `bd export` before reading the ledger again */
 const CORPUS_MAX_AGE_MS = 5_000
 const MAX_SEARCH_LIMIT = 500
@@ -273,14 +262,34 @@ export function createBoard(config: AppConfig): Board {
     }
     return kv
   }
-  // the board model is rebuilt only when the export or the seen markers it was built from change
-  let built: { corpus: IssueWithComments[]; kv: Record<string, string>; model: BoardModel } | null = null
+  // A quiet journal never announces a snooze ending. Keep the export, expire only the
+  // derived board and wake live readers. Long snoozes exceed Node's maximum timer delay.
+  let wake: ReturnType<typeof setTimeout> | undefined
+  let built: { corpus: IssueWithComments[]; kv: Record<string, string>; model: BoardModel; expires: number } | null = null
+  const scheduleWake = (expires: number) => {
+    clearTimeout(wake)
+    if (!config.live || !Number.isFinite(expires)) return
+    const delay = expires - Date.now()
+    wake = setTimeout(() => {
+      if (Date.now() < expires) return scheduleWake(expires)
+      broadcast({ type: 'changed' })
+    }, Math.min(delay, 2_147_483_647))
+    wake.unref()
+  }
   const loadModel = async (maxAgeMs: number): Promise<BoardModel> => {
     const corpus = await loadCorpus(maxAgeMs)
     const kv = await loadKv(maxAgeMs)
-    if (built && built.corpus === corpus && built.kv === kv) return built.model
-    const model = buildBoard(corpus, boardConfig, human, pictures, seenMarkers(kv))
-    built = { corpus, kv, model }
+    const now = new Date()
+    if (built && built.corpus === corpus && built.kv === kv && now.getTime() < built.expires) return built.model
+    const model = buildBoard(corpus, boardConfig, human, pictures, seenMarkers(kv), now)
+    let expires = Infinity
+    for (const bead of model.beads) {
+      if (!bead.snoozed || !bead.defer) continue
+      const until = Date.parse(bead.defer)
+      if (until > now.getTime()) expires = Math.min(expires, until)
+    }
+    built = { corpus, kv, model, expires }
+    scheduleWake(expires)
     return model
   }
 
@@ -536,6 +545,9 @@ export function createBoard(config: AppConfig): Board {
     return c.json({ issue })
   })
 
+  // A note is two bd writes. Remember which landed, including when a successful
+  // response was lost. Unkeyed clients can resume a partial write only.
+  const receipts = new Map<string, { digest: string; done: boolean }>()
   app.post('/api/issues/:id/comment', async (c) => {
     const id = c.req.param('id')
     const body = await readBody(c)
@@ -544,7 +556,30 @@ export function createBoard(config: AppConfig): Board {
     const clear = body['clear']
     if (clear !== undefined && typeof clear !== 'boolean') throw new BdError('clear must be a boolean')
     const clearLabels = clear === true ? boardConfig.note.offerToClear : []
-    await serialise(() => client.comment(id, text, { addLabel: boardConfig.note.addLabel, clearLabels }))
+    const submission = body['submission']
+    if (submission !== undefined && (typeof submission !== 'string' || !submission || submission.length > 128))
+      throw new BdError('invalid note submission')
+    const digest = createHash('sha256').update(JSON.stringify([id, text, clearLabels])).digest('hex')
+    const key = submission ? `note:${submission}` : digest
+    await serialise(async () => {
+      const prior = receipts.get(key)
+      if (prior && prior.digest !== digest) throw new BdError('This submission belongs to a different note.', 409)
+      if (prior?.done) return
+      if (!prior) {
+        await client.comment(id, text)
+        if (receipts.size >= 1024) receipts.delete(receipts.keys().next().value!)
+        receipts.set(key, { digest, done: false })
+      }
+      const flag = boardConfig.note.addLabel
+      try {
+        await client.amend(id, { add: flag ? [flag] : [], remove: clearLabels })
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        throw new BdError(`Your note is saved. Retry the same note to finish updating its labels (${reason}).`, 502)
+      }
+      if (submission) receipts.set(key, { digest, done: true })
+      else receipts.delete(key)
+    })
     return c.json(await detail(id))
   })
 
@@ -633,10 +668,15 @@ export function createBoard(config: AppConfig): Board {
       // an answer on a closed bead would land where no session looks
       if (issue.status === 'closed') throw new BdError(`${id} is closed: reopen it to answer its question`, 409)
       const raw = rawAsk(issue['metadata'], asks.key)
-      if (!raw || !parseAsk({ [asks.key]: raw }, asks.key)) throw new BdError(`${id} has no question stored`, 409)
+      const ask = parseAsk(issue['metadata'], asks.key)
+      if (!raw || !ask) throw new BdError(`${id} has no question stored`, 409)
       // a page from an older day may show a question a later hub reworded; it answers on that day's page
       const later = raisedSince(raw, body['raised'])
       if (later) throw new BdError(`${id}: a later hub raised this question again on ${later}, answer it there`, 412)
+      if (ask.answered) {
+        if (ask.answered.by === human.id && ask.answered.text === text.trim()) return
+        if (body['reviseAt'] !== ask.answered.at) throw new BdError('This question has already been answered. Review the answer first.', 409)
+      }
       const now = new Date()
       // a retry finishes the note flags and answer stamp without duplicating its comment
       const answered = answeredAsk(raw, { text, by: human.id, via, at: now })
@@ -675,18 +715,18 @@ export function createBoard(config: AppConfig): Board {
     const kit = issue.labels.includes(tries.label) ? parseTry(issue['metadata'], tries.key) : null
     const image = kit?.kit.filter((item) => item.type === 'image')[n]
     const src = image?.type === 'image' ? image.src : null
-    const type = src ? IMAGE_TYPES[extname(src).toLowerCase()] : undefined
-    if (!src || !isAbsolute(src) || !type) throw new BdError(`${id} has no local image ${n} in its check`, 404)
+    const path = src && pictures?.imagePath(src)
+    if (!pictures || !path) throw new BdError(`${id} has no local image ${n} in its check`, 404)
+    const type = pictures.mimeOf(path)
     let data: Buffer
     try {
-      data = await readFile(src)
+      data = await readFile(path)
     } catch {
       throw new BdError(`image not readable: ${src}`, 404)
     }
     return c.body(new Uint8Array(data), 200, {
       'content-type': type,
       'cache-control': 'no-store',
-      // an svg opened on its own runs nothing
       'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
       'x-content-type-options': 'nosniff',
     })
@@ -708,6 +748,8 @@ export function createBoard(config: AppConfig): Board {
       if (!issue.labels.includes(tries.label)) {
         throw new BdError(`${id} no longer carries ${tries.label}: the check is already settled`, 409)
       }
+      const kit = parseTry(issue['metadata'], tries.key)
+      if (body['revision'] !== tryRevision(issue, kit)) throw new BdError('The check changed. Review it again before sending a verdict.', 409)
       const raw = rawTry(issue['metadata'], tries.key) ?? {}
       if (issue.status === 'closed') {
         // only a works whose close landed and whose label did not: finish it, the comment is there
@@ -715,7 +757,6 @@ export function createBoard(config: AppConfig): Board {
         if (verdict !== 'works' || !unfinished) throw new BdError(`${id} is closed: the check is already settled`, 409)
         return finishWorks(id, raw, unfinished)
       }
-      const kit = parseTry(issue['metadata'], tries.key)
       const text = verdictComment(verdict, kit?.title ?? issue.title, note, kit?.expect ?? null)
       // a retry, at any later time, finishes the rest under its first marker without a second comment
       const seen = verdictPosted(raw, comments, human.id, verdict, note, text)
@@ -887,6 +928,7 @@ export function createBoard(config: AppConfig): Board {
   return {
     app,
     close: () => {
+      clearTimeout(wake)
       feed?.stop()
       if (reconcile) clearInterval(reconcile)
       reconcile = null

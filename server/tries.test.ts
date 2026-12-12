@@ -1,11 +1,12 @@
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { symlink, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { PictureIndex } from './pictures'
 import { createApp } from './app'
 import { BeadsClient, type Comment, type IssueWithComments, type RunResult } from './bd'
 import { resolveConfig } from './config'
-import { assertVerdictNote, parseTry, tryEntries, verdictComment, withLast, MAX_NOTE_TEXT } from './tries'
+import { tryRevision, assertVerdictNote, parseTry, tryEntries, verdictComment, withLast, MAX_NOTE_TEXT } from './tries'
 
 const KIT = {
   title: 'Drag the reader sheet on your Galaxy',
@@ -187,6 +188,7 @@ describe('try routes', () => {
       agentsview: null,
       human: { id: 'human:tester', name: 'Tester' },
       token: TOKEN,
+      pictures: new PictureIndex([repo], [repo], join(repo, 'thumbs')),
       config: resolveConfig({
         note: { addLabel: 'from-human', offerToClear: ['needs-human'] },
         ...(opts.tryIt === undefined ? { tryIt: {} } : opts.tryIt === null ? {} : { tryIt: opts.tryIt }),
@@ -209,11 +211,12 @@ describe('try routes', () => {
     }
   }
 
-  const verdict = (body: unknown, token: string | null = TOKEN) =>
+  const revision = tryRevision({ id: 'repo-abc', title: 'bead repo-abc' }, parseTry({ try: KIT }, 'try'))
+  const verdict = (body: object, token: string | null = TOKEN) =>
     new Request('http://localhost/api/issues/repo-abc/try/verdict', {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(token ? { 'x-bd-token': token } : {}) },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ revision, ...body }),
     })
   const writes = (calls: string[][]) => calls.filter((a) => (a[0] === 'comments' && a[1] === 'add') || a[0] === 'update' || a[0] === 'close')
 
@@ -236,6 +239,35 @@ describe('try routes', () => {
     const { app, calls } = appFor()
     expect((await app.request(verdict({ verdict: 'works' }, null))).status).toBe(403)
     expect(calls).toEqual([])
+  })
+
+  it('requires the revision served with the check even for clients without a kit', async () => {
+    const { app, calls } = appFor({ meta: {} })
+    const { tries } = await (await app.request('/api/tries')).json() as { tries: { revision: string }[] }
+    expect((await app.request(verdict({ verdict: 'works', revision: undefined }))).status).toBe(409)
+    expect(writes(calls)).toEqual([])
+    expect((await app.request(verdict({ verdict: 'works', revision: tries[0]!.revision }))).status).toBe(200)
+  })
+
+  it('refuses Works from a detail whose steps were replaced, before any write', async () => {
+    const meta = { try: KIT }
+    const { app, calls, status } = appFor({ meta })
+    const detail = await (await app.request('/api/beads/repo-abc')).json() as { summary: { tryRevision: string } }
+    meta.try = { ...KIT, steps: ['Turn the dial'] }
+    const response = await app.request(verdict({ verdict: 'works', revision: detail.summary.tryRevision }))
+    expect(response.status).toBe(409)
+    expect(detail.summary.tryRevision).toBeTruthy()
+    expect(writes(calls)).toEqual([])
+    expect(status()).toBe('open')
+  })
+
+  it('refuses a kit image symlink outside the picture roots', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'outside-'))
+    const src = join(repo, 'link.png')
+    await writeFile(join(outside, 'lamp.png'), 'fixture')
+    await symlink(join(outside, 'lamp.png'), src)
+    const { app } = appFor({ meta: { try: { ...KIT, kit: [{ type: 'image', src }] } } })
+    expect((await app.request('/api/tries/repo-abc/image/0')).status).toBe(404)
   })
 
   it('works: the pending marker, the human comment, the close, then the label off with the stamp; from-human stays off', async () => {
@@ -462,7 +494,7 @@ describe('try routes', () => {
       new Request('http://127.0.0.1:1338/api/issues/repo-abc/try/verdict', {
         method: 'POST',
         headers: { host: '127.0.0.1:1338', 'content-type': 'application/json', 'x-bd-token': TOKEN, ...headers },
-        body: JSON.stringify({ verdict: 'works' }),
+        body: JSON.stringify({ verdict: 'works', revision }),
       })
 
     it('refuses a verdict from a foreign Origin or Host even with the token, writing nothing', async () => {

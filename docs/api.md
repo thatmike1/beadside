@@ -170,7 +170,7 @@ interface TryKit {
 
 interface TryLast { result: 'works' | 'broken' | 'cant'; at: string; note: string | null }
 
-interface TryEntry { id: string; title: string; status: Status; try: TryKit | null }   // try null: label but no readable kit
+interface TryEntry { revision: string; id: string; title: string; status: Status; try: TryKit | null }   // try null: label but no readable kit
 
 interface StalePicks { day: string; ids: string[] }
 
@@ -210,10 +210,10 @@ The board's own reads (`/api/board`, `/api/beads/:id`) answer `BoardPayload` and
 | GET | `/api/events` | | Server-sent events, same-origin only. `state` (`{ live: boolean }`) on connect and whenever live updates start or stop; `changed` (`{}`) when the ledger moved and lists should be refetched. See Live updates |
 | GET | `/api/asks?ids=<id,id>` | | `{ key: string, asks: AskEntry[] }`: every bead that is not closed and carries a question under `asks.key`, plus each id in `ids` (full or short, at most 200) whatever its state, so a page that raised a question can tell it closed. `AskEntry` is `{ id, title, status, closed_at, ask: Ask \| null }`, `Ask` as in `server/asks.ts`. 404 without an `asks` block in the config |
 | GET | `/api/tries` | | `{ label: string, key: string, tries: TryEntry[] }`: every bead that is not closed or deferred (status `deferred`, or `defer_until` still ahead; a snooze past its date counts as awake) and carries `tryIt.label`, sorted by `try.app` (none last), then title. 404 without a `tryIt` block |
-| GET | `/api/tries/:id/image/:n` | | the bytes of the `n`-th `image` item (counting images only) in the bead's kit, when its `src` is an absolute local path ending in png, jpg, jpeg, gif, webp, avif or svg and the bead still carries the label; 404 otherwise. Served with `content-security-policy: default-src 'none'`. A web `src` is used by the page directly |
-| POST | `/api/issues/:id/try/verdict` | `{ verdict: 'works' \| 'broken' \| 'cant', note?: string }` | `IssueDetail & { verdict: TryLast }`; see Try verdicts. 400 for an unknown verdict or a `broken`/`cant` with no note, 409 when the bead no longer carries `tryIt.label` (already settled) or is closed (except finishing a `works`, see Try verdicts), 404 without a `tryIt` block, 502 with `{ error, commented: true }` when the verdict comment landed but a later step failed |
-| POST | `/api/issues/:id/comment` | `{ text: string, clear?: boolean }` | `IssueDetail`, with `waits`: why the bead waits now, read the way the board reads it (the board lays it over the bead at once), and `views`: the thread as `CommentView`s, so the reader shows the note at the top before its next read |
-| POST | `/api/issues/:id/ask/answer` | `{ text: string, via?: 'beadside' \| 'hub', clear?: boolean, raised?: string }` | `IssueDetail`; answers the stored question. 409 when the bead has none, 404 without an `asks` block, 412 when `raised` (the day the page showed the question) is older than the question's `last_raised`. A retry finds the human's identical note from the last 15 minutes and finishes the labels and question stamp without adding another comment |
+| GET | `/api/tries/:id/image/:n` | | the bytes of the `n`-th `image` item (counting images only) in the bead's kit, when its `src` is an absolute local path to a regular png, jpg, jpeg, gif, webp or avif file within the configured picture roots after resolving symlinks, at most 60 MiB and the bead still carries the label; 404 otherwise. Served with `content-security-policy: default-src 'none'`. A web `src` is used by the page directly |
+| POST | `/api/issues/:id/try/verdict` | `{ revision: string, verdict: 'works' \| 'broken' \| 'cant', note?: string }` | `IssueDetail & { verdict: TryLast }`; see Try verdicts. 400 for an unknown verdict or a `broken`/`cant` with no note, 409 for a missing or stale revision, when the bead no longer carries `tryIt.label` (already settled) or is closed (except finishing a `works`, see Try verdicts), 404 without a `tryIt` block, 502 with `{ error, commented: true }` when the verdict comment landed but a later step failed |
+| POST | `/api/issues/:id/comment` | `{ text: string, clear?: boolean, submission?: string }` | `IssueDetail`, with `waits`: why the bead waits now, read the way the board reads it (the board lays it over the bead at once), and `views`: the thread as `CommentView`s, so the reader shows the note at the top before its next read |
+| POST | `/api/issues/:id/ask/answer` | `{ text: string, via?: 'beadside' \| 'hub', clear?: boolean, raised?: string, reviseAt?: string }` | `IssueDetail`; answers the stored question. An identical completed answer is a no-op. To revise one, send its exact `answered.at` as `reviseAt`. 409 for conflicting answers or when the bead has no question, 404 without an `asks` block, 412 when `raised` (the day the page showed the question) is older than the question's `last_raised`. A retry finds the human's identical note from the last 15 minutes and finishes the labels and question stamp without adding another comment |
 | POST | `/api/issues/:id/status` | `{ status: Status, reason?: string, until?: string, assignee?: string \| null }` | `{ issue, waits }` (`waits` as for a comment); `assignee`, when given, is the holder the bead ends with (`null` for none): the board's undo of a close sends the holder the close dropped. A close bd refuses (open children, an open blocker, a pin) answers 409 with a sentence saying what stops it and what to do, never bd's `--force` hint |
 | POST | `/api/issues/:id/priority` | `{ priority: number }` | `{ issue }` |
 | POST | `/api/issues/:id/labels` | `{ add?: string[], remove?: string[] }` | `{ issue, waits }`; `waits` as for a comment |
@@ -246,7 +246,11 @@ With the journal off, a bd without it, or a follower that keeps exiting, `state`
 
 The server never accepts a raw argument list from the client. Every route maps to a fixed argument shape; ids are validated against `^[A-Za-z0-9_-]+(\.[0-9]+)?$` before use. Every `bd` call runs with `cwd` set to the repo path and `--no-color` where supported; output is parsed, never echoed to the client on success.
 
+For notes, send a unique `submission` per draft and reuse it on retry. The board remembers the last 1024 submissions in memory. A 502 after the comment means the note was saved. A retry finishes missing labels without another comment. After a server restart, check the thread before retrying.
+
 ## Try verdicts
+
+Send the `revision` from the displayed entry in `/api/tries` or `summary.tryRevision` from the bead detail. Missing or changed revisions return 409 before any write. Refresh the check and review it again.
 
 `POST /api/issues/:id/try/verdict` is the one write path for a ready-to-try check; home base forwards to it. It runs in the board's write queue, reads the bead fresh, and refuses with 409 when the bead no longer carries `tryIt.label`, so a double click or an old tab never settles a bead twice. Then, by verdict:
 
@@ -265,7 +269,7 @@ A `works` that closed the bead and failed to remove the label leaves a closed be
 ```bash
 curl -s -X POST http://127.0.0.1:1338/api/issues/<id>/try/verdict \
   -H "x-bd-token: $(curl -s http://127.0.0.1:1338/api/session | jq -r .token)" \
-  -H 'content-type: application/json' -d '{"verdict":"cant","note":"the release link 404s"}'
+  -H 'content-type: application/json' -d '{"revision":"<displayed revision>","verdict":"cant","note":"the release link 404s"}'
 ```
 
 ## Inbox state
