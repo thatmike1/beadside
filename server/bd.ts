@@ -689,14 +689,14 @@ export class BeadsClient {
 
     if (status === 'closed') {
       // bd refuses to close an issue another actor holds; a close from the board is the human's
-      // call, so it drops that claim first. only the assignee is forced, never blockers or gates
+      // call, so it drops that claim first. guard both changes against a concurrent handoff
       const dropped = holder !== '' && holder !== this.actor
-      if (dropped) await this.run(['update', id, '--assignee', '', '--force'])
+      if (dropped) await this.run(['update', id, '--assignee', '', `--if-assignee=${holder}`])
       try {
         await this.run(['close', id, '--reason', reason?.trim() || 'closed from beadside'])
       } catch (error) {
-        // a refused close (open children, a gate) leaves the bead exactly as it was
-        if (dropped) await this.run(['update', id, `--assignee=${holder}`, '--force']).catch(() => undefined)
+        // A new claim between release and refusal belongs to its new holder.
+        if (dropped) await this.run(['update', id, `--assignee=${holder}`, '--if-assignee=']).catch(() => undefined)
         const words = error instanceof Error ? closeRefusal(error.message) : null
         throw words ? new BdError(words, 409) : error
       }
@@ -710,7 +710,9 @@ export class BeadsClient {
     } else if (status === 'open' && current.status === 'deferred') {
       await this.run(['undefer', id])
     } else {
-      await this.run(['update', id, '--status', status])
+      // A plain status move leaves bd's defer_until intact.
+      const defer = current.status === 'deferred' ? [`--defer=${until ?? ''}`] : []
+      await this.run(['update', id, '--status', status, ...defer])
     }
     // a status move keeps the holder (bd's close, reopen and update leave it be), so the one read
     // before the move says whether it needs putting back

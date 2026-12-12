@@ -35,6 +35,7 @@ const bead = (id: string, extra: Partial<BeadSummary> = {}): BeadSummary => ({
   readyToTry: false,
   snoozed: false,
   shipped: null,
+  tryRevision: null,
   tryTitle: null,
   filedBy: { kind: 'you', name: '' },
   unreadNote: false,

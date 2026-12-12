@@ -233,8 +233,8 @@ export const pictureUrl = (key: string, size?: 240 | 480 | 960) => `/api/picture
 // ---- writes, one per route
 
 /** a note from the human: the comment, the note flag on, and with `clear` the waiting labels off */
-export function postComment(id: string, text: string, clear?: boolean): Promise<unknown> {
-  return post(`${bead(id)}/comment`, clear === undefined ? { text } : { text, clear })
+export function postComment(id: string, text: string, submission: string, clear?: boolean): Promise<unknown> {
+  return post(`${bead(id)}/comment`, { text, submission, clear })
 }
 
 /** answers the stored question: the same note, then the question stamped answered. `clear` false keeps the waiting labels */
@@ -247,8 +247,8 @@ export function answerAsk(id: string, text: string, clear?: boolean): Promise<un
  * cant need a note. the whole answer comes back: the mark, and the bead's fresh detail with why it
  * waits now (`waits`) and its thread (`views`), which the writes lay over the screen at once
  */
-export function sendVerdict(id: string, verdict: Verdict, note?: string): Promise<{ verdict: VerdictMark; [fresh: string]: unknown }> {
-  return post(`${bead(id)}/try/verdict`, note ? { verdict, note } : { verdict })
+export function sendVerdict(id: string, revision: string | null, verdict: Verdict, note?: string): Promise<{ verdict: VerdictMark; [fresh: string]: unknown }> {
+  return post(`${bead(id)}/try/verdict`, { revision, verdict, note })
 }
 
 /** close (with a reason), defer (until a date bd reads: +4w, next monday), reopen, or any status */

@@ -226,6 +226,26 @@ describe('asks routes', () => {
     expect((detail.issue.metadata['ask'] as { answered: unknown }).answered).toBeTruthy()
   })
 
+  it('protects the first answer from another tab and accepts a replay without writing', async () => {
+    const { app, calls, meta } = appFor({})
+    const submit = async (text: string) => (await app.request(answer({ text }))).status
+    expect(await submit('oak')).toBe(200)
+    calls.length = 0
+    expect(await submit('ash')).toBe(409)
+    expect(await submit('oak')).toBe(200)
+    expect(calls.some(([cmd]) => cmd === 'comments' || cmd === 'update')).toBe(false)
+    expect(meta()).toMatchObject({ ask: { answered: { text: 'oak' } } })
+  })
+
+  it('allows an explicit revision only against the answer the user reviewed', async () => {
+    const { app, meta } = appFor({})
+    await app.request(answer({ text: 'oak' }))
+    const { answered } = meta()?.['ask'] as { answered: { at: string } }
+    expect((await app.request(answer({ text: 'ash', reviseAt: 'stale' }))).status).toBe(409)
+    expect((await app.request(answer({ text: 'ash', reviseAt: answered.at }))).status).toBe(200)
+    expect(meta()).toMatchObject({ ask: { answered: { text: 'ash' } } })
+  })
+
   it('keeps the waiting labels when asked to', async () => {
     const { app, calls } = appFor({})
     await app.request(answer({ text: 'pass', clear: false }))

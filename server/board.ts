@@ -4,7 +4,7 @@ import { agentReply, classifyAuthor, type HumanIdentity } from './authors'
 import type { Comment, Issue, IssueWithComments } from './bd'
 import type { ResolvedBoardConfig } from './config'
 import { parseAsk } from './asks'
-import { isDeferred, parseTry, unfinishedWorks } from './tries'
+import { isDeferred, parseTry, tryRevision, unfinishedWorks } from './tries'
 import type {
   AskView,
   BeadDetail,
@@ -314,6 +314,7 @@ export function buildBoard(
       readyToTry,
       snoozed,
       shipped,
+      tryRevision: readyToTry ? tryRevision(issue, kit) : null,
       tryTitle: kit?.title || null,
       filedBy: filedByOf(issue, human, config.capture.via),
       unreadNote: noteLabel !== null && labels.includes(noteLabel),
