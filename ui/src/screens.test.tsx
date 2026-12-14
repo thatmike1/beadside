@@ -412,6 +412,70 @@ describe('the reader', () => {
 })
 
 describe('the run-through', () => {
+  function title(id: string, value: string) {
+    update(id, { tryTitle: value })
+    store.extra.get(id)!.tryKit!.title = value
+  }
+
+  it('shows the request in each row, keeping older checks under Try and empty filters disabled', async () => {
+    title('demo-t', 'Confirm the lamp came on')
+    await mount('#/try')
+    const filters = one('.run-filters')
+    expect(button(/^All 2$/, filters).getAttribute('aria-pressed')).toBe('true')
+    expect(button(/^Judge 0$/, filters).disabled).toBe(true)
+    await click(button(/^Confirm 1$/, filters))
+    expect(all('.run-item')).toHaveLength(1)
+    expect(text('.run-item-title')).toBe('Confirm the lamp came on')
+    expect(text('.run-title')).toBe('Confirm the lamp came on')
+    await click(button(/^Try 1$/, filters))
+    expect(text('.run-item-title')).toContain('Ring the bell twice')
+    expect(text('.run-kind')).toBe('Try')
+    expect(text('.run-title')).toBe('Ring the bell twice')
+    expect(sent).toHaveLength(0)
+  })
+
+  it('keeps verdict drafts and skip navigation inside their checks across filters', async () => {
+    title('demo-t', 'Judge the light')
+    title('demo-u', 'Try ringing the bell')
+    await mount('#/try')
+    const filters = one('.run-filters')
+    await click(button(/^Judge/, filters))
+    await until(() => host.querySelector<HTMLButtonElement>('.verdict.good')?.disabled === false, 'the lamp')
+    await click(button(/^Still broken/, one('.verdicts')))
+    await type(one('.verdict-note textarea') as HTMLTextAreaElement, 'too dim')
+    await click(button(/^Try/, filters))
+    await click(button(/^Skip/, one('.verdicts')))
+    expect(text('.run-title')).toBe('Try ringing the bell')
+    expect(one('.verdict-note').classList.contains('open')).toBe(false)
+    expect((one('.verdict-note textarea') as HTMLTextAreaElement).value).toBe('')
+    await click(button(/^Judge/, filters))
+    expect((one('.verdict-note textarea') as HTMLTextAreaElement).value).toBe('too dim')
+    await click(button(/^All/, filters))
+    expect(all('.run-item')).toHaveLength(2)
+    expect(text('.run-title')).toBe('Judge the light')
+    expect(all('.run-item.v-skip')).toHaveLength(1)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('moves to another check of the same kind after Works and keeps the mark in All', async () => {
+    title('demo-t', 'Confirm the light came on')
+    title('demo-u', 'Try ringing the bell')
+    const copy = { ...store.beads.get('demo-t')!, id: 'demo-v', tryTitle: 'Confirm the light went off' }
+    store.beads.set(copy.id, copy)
+    store.extra.set(copy.id, { tryKit: { ...store.extra.get('demo-t')!.tryKit!, title: copy.tryTitle } })
+    await mount('#/try')
+    await click(button(/^Confirm 2$/, one('.run-filters')))
+    await until(() => host.querySelector<HTMLButtonElement>('.verdict.good')?.disabled === false, 'a verdict')
+    const first = text('.run-title')
+    await click(button(/^Works/, one('.verdicts')))
+    await until(() => text('.run-title') !== first, 'the second confirmation')
+    expect(text('.run-title')).toMatch(/^Confirm /)
+    expect(text('.run-heading')).toContain('1 of 2 answered')
+    await click(button(/^All 3$/, one('.run-filters')))
+    expect(all('.run-item.v-works')).toHaveLength(1)
+    expect(text('.run-heading')).toContain('1 of 3 answered')
+  })
+
   it('gives a verdict, names the check in the toast and moves on to the next', async () => {
     await mount('#/try')
     await until(() => host.querySelector<HTMLButtonElement>('.verdict.good')?.disabled === false, 'the first check and its verdict buttons')

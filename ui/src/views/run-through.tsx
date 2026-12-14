@@ -9,7 +9,7 @@ import type { BeadSummary } from '../board-types'
 import { useLightbox } from '../components/lightbox'
 import { dropDraft, useDraft, useDraftSet, VerdictNote } from '../components/reader'
 import { KitList, shippedText, TryFacts } from '../components/try-kit'
-import { ago, plural } from '../format'
+import { ago } from '../format'
 import { useHeldList } from '../held-list'
 import { HomeIcon } from '../home-mark'
 import { viewKeysFree } from '../layers'
@@ -19,6 +19,24 @@ import { READ_ONLY_WHY, writeTitle } from '../read-only'
 import { pressVerdict, type NoteVerdict } from '../verdict-step'
 
 type Verdict = 'works' | 'broken' | 'cant' | 'skip'
+
+const KINDS = ['Confirm', 'Try', 'Judge'] as const
+type Kind = (typeof KINDS)[number]
+type Filter = 'All' | Kind
+const HINT: Record<Filter, string> = {
+  All: 'Recall it, test it, or give your take.',
+  Confirm: 'Already used it? Answer from memory.',
+  Try: 'Follow the steps and check the result.',
+  Judge: 'Decide if it works for you. No review needed.',
+}
+
+// older kits without a leading verb stay available as ordinary trials
+function checkLabel(bead: BeadSummary) {
+  const title = (bead.tryTitle || bead.cards?.tryKit?.title || bead.title).trim()
+  const verb = title.split(/\s/, 1)[0]?.toLowerCase()
+  const kind = KINDS.find((k) => k.toLowerCase() === verb)
+  return { kind: kind ?? 'Try', text: kind ? title.slice(kind.length).trimStart() : title }
+}
 
 const VERDICTS: { value: Verdict; label: string; key: string; className: string }[] = [
   { value: 'works', label: 'Works', key: '1', className: 'good' },
@@ -45,7 +63,12 @@ export function nextOpen(rows: { id: string }[], from: number, given: Record<str
 }
 
 export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (id: string) => void; onHome: (id: string) => void }) {
-  const { rows: tries, left } = useHeldList(model.tries)
+  const { rows, left } = useHeldList(model.tries)
+  const [selected, setSelected] = useState<Filter>('All')
+  const groups: Record<Filter, BeadSummary[]> = { All: rows, Confirm: [], Try: [], Judge: [] }
+  for (const bead of rows) groups[checkLabel(bead).kind].push(bead)
+  const filter = groups[selected].length ? selected : 'All'
+  const tries = groups[filter]
   const readOnly = model.board.readOnly
   const [currentId, setCurrentId] = useState<string | null>(null)
   const [given, setGiven] = useState<Record<string, Verdict>>({})
@@ -60,6 +83,15 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
   const index = found >= 0 ? found : 0
   const current: BeadSummary | undefined = tries[index]
   const detail = useDetail(current?.id ?? null)
+  const activeRow = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const row = activeRow.current
+    const list = row?.closest('ol')
+    if (!row || !list || list.scrollHeight <= list.clientHeight) return
+    const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top
+    if (top < 0) list.scrollTop += top
+    else if (top + row.offsetHeight > list.clientHeight) list.scrollTop += top + row.offsetHeight - list.clientHeight
+  }, [filter, current?.id])
   // the open note and its words are the reader's own drafts for the check, by bead: looking at
   // another check and coming back finds them, and so does opening the bead in the reader
   const [askingDraft, setAskingDraft] = useDraft(`verdict-asking:${current?.id ?? ''}`)
@@ -67,8 +99,8 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
   const setAsking = (verdict: NoteVerdict | null) => setAskingDraft(verdict ?? '')
   const [note, setNote] = useDraft(`verdict-note:${current?.id ?? ''}`)
   // the bead on screen right now, for writes that finish after you moved on
-  const shownId = useRef<string | undefined>(current?.id)
-  shownId.current = current?.id
+  const shown = useRef({ id: current?.id, filter })
+  shown.current = { id: current?.id, filter }
 
   // the next checks are read ahead, so each one is whole the moment it comes up
   const ahead = [1, 2].map((step) => tries[(index + step) % Math.max(tries.length, 1)]?.id).filter((id): id is string => !!id && id !== current?.id)
@@ -113,7 +145,7 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
     setAsking(null)
     setNote('')
     const moving = setTimeout(() => {
-      if (shownId.current === bead.id && after !== null) setCurrentId(tries[after]!.id)
+      if (shown.current.id === bead.id && shown.current.filter === filter && after !== null) setCurrentId(tries[after]!.id)
     }, MOVE_ON_MS)
     // the toast names the check as its card does
     const result = await writes.verdict({ ...detail.data.summary, title: detail.data.tryKit?.title || detail.data.summary.title }, step.verdict, step.note)
@@ -161,6 +193,10 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
     )
   }
   const done = tries.filter((b) => given[b.id] && given[b.id] !== 'skip').length
+  const firstIn = (kind: Filter) => {
+    const group = groups[kind]
+    return group.find((b) => b.id === current.id) ?? group.find((b) => !given[b.id] && !left.has(b.id)) ?? group[0]
+  }
 
   // on a phone the list sits under the check, so a pick brings the check back into view
   const pick = (i: number) => {
@@ -173,34 +209,67 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
     <div className="run">
       <aside className="run-list" aria-label="Everything ready to try">
         <header className="run-progress">
-          <h1>Ready to try</h1>
-          <p className="takeaway">
-            {done} of {plural(tries.length, 'check')} through this sitting. Keys: 1 works, 2 still broken, 3 couldn’t check, s skips, j and k move.
-          </p>
+          <div className="run-heading">
+            <h1>Ready to try</h1>
+            <span>{done} of {tries.length} answered</span>
+          </div>
           <div className="bar" aria-hidden="true">
             <span style={{ width: `${(done / tries.length) * 100}%` }} />
           </div>
+          <div className="segmented run-filters" role="group" aria-label="Filter checks">
+            {(['All', ...KINDS] as const).map((kind) => {
+              const target = firstIn(kind)
+              const warm = () => { if (target && target !== current) void prefetchDetail(target.id) }
+              return (
+                <button
+                  type="button"
+                  key={kind}
+                  className={filter === kind ? 'on' : ''}
+                  aria-pressed={filter === kind}
+                  disabled={!target}
+                  title={HINT[kind]}
+                  onPointerEnter={warm}
+                  onFocus={warm}
+                  onClick={() => {
+                    setSelected(kind)
+                    setCurrentId(target?.id ?? null)
+                  }}
+                >
+                  {kind} <span>{groups[kind].length}</span>
+                </button>
+              )
+            })}
+          </div>
+          <p className="takeaway" aria-live="polite">{HINT[filter]}</p>
         </header>
-        <ol>
+        <ol key={filter}>
           {tries.map((bead, i) => {
+            const label = checkLabel(bead)
             const verdict = given[bead.id]
             const gone = left.has(bead.id) && !verdict
             return (
               <li key={bead.id}>
                 <button
                   type="button"
+                  ref={i === index ? activeRow : null}
+                  aria-current={i === index ? 'true' : undefined}
+                  onPointerEnter={() => void prefetchDetail(bead.id)}
+                  onFocus={() => void prefetchDetail(bead.id)}
                   className={`run-item ${i === index ? 'on' : ''} ${verdict ? `v-${verdict}` : ''} ${gone ? 'v-gone' : ''} ${inFlight[bead.id] ? 'sending' : ''} ${failures[bead.id] ? 'v-failed' : ''}`}
                   onClick={() => pick(i)}
                   title={gone ? 'settled somewhere else since this sitting started' : undefined}
                 >
                   <HomeIcon mark={model.markOf(bead.id)} size="small" />
-                  <span className="run-item-title">{bead.title}</span>
+                  <span className="run-item-title">
+                    <span className="run-kind" data-kind={label.kind}>{label.kind}</span> {label.text}
+                  </span>
                   <span className="run-item-mark">{failures[bead.id] ? '!' : verdict ? VERDICT_MARK[verdict] : gone ? '·' : ''}</span>
                 </button>
               </li>
             )
           })}
         </ol>
+        <p className="run-keys">J / K to move · 1–3 to answer · S to skip</p>
       </aside>
       <TryOne
         key={current.id}
@@ -224,10 +293,10 @@ export function RunThrough({ model, onOpen, onHome }: { model: Model; onOpen: (i
         total={tries.length}
         elsewhere={Object.entries(failures)
           .filter(([id]) => id !== current.id)
-          .map(([id, f]) => ({ id, title: tries.find((b) => b.id === id)?.title ?? id, verdict: f.sent, message: f.result.message }))}
+          .map(([id, f]) => ({ id, title: rows.find((b) => b.id === id)?.title ?? id, verdict: f.sent, message: f.result.message }))}
         onBack={(id) => {
-          const at = tries.findIndex((b) => b.id === id)
-          if (at >= 0) goTo(at)
+          if (!tries.some((b) => b.id === id)) setSelected('All')
+          setCurrentId(id)
         }}
       />
     </div>
@@ -285,7 +354,7 @@ function TryOne({
   const [ticked, setTicked] = useDraftSet(`try-ticks:${bead.id}`)
   const home = model.homeOf(bead.id)
   const mark = model.markOf(bead.id)
-  const kit = data?.tryKit
+  const kit = data ? data.tryKit : bead.cards?.tryKit
   const pictures = data?.pictures ?? bead.pictures
   // never "shipped" with nothing after it: the kit's date, else the board's, else no label
   const shipped = kit ? shippedText(kit) : bead.shipped ? shippedText({ shipped: bead.shipped, commit: null }) : null
@@ -324,7 +393,7 @@ function TryOne({
 
       <div className={`run-body ${pictures.length ? 'has-pictures' : ''}`}>
         <div className="run-check">
-          {isLoading && <p className="quiet">Reading the check…</p>}
+          {isLoading && !kit && <div className="run-placeholder" aria-label="Reading the check" role="status" />}
           {kit && <TryFacts kit={kit} />}
           {kit?.expect && (
             <p className="run-expect">
