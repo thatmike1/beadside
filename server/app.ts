@@ -30,7 +30,7 @@ import { notesFor, sessionsFor } from './joins'
 import { LiveFeed, type LiveFeedOptions, type LiveState } from './live'
 import { noteRead } from './note-read'
 import type { PictureIndex } from './pictures'
-import { DEFAULT_LIMIT, SCOPES, searchIssues, type SearchScope } from './search'
+import { DEFAULT_LIMIT, MAX_SEARCH_LIMIT, SCOPES, SNAPSHOT_HEADER, searchIssues, searchSnapshot, type SearchScope } from './search'
 import {
   assertVerdict,
   assertVerdictNote,
@@ -164,7 +164,6 @@ function stringArray(value: unknown, what: string): string[] {
 
 /** how long a search may reuse the last `bd export` before reading the ledger again */
 const CORPUS_MAX_AGE_MS = 5_000
-const MAX_SEARCH_LIMIT = 500
 // a reconcile on an unchanged local store costs a file read, not a bd run; see storeStamp
 const RECONCILE_MS = 30_000
 const KEEPALIVE_MS = 25_000
@@ -174,6 +173,7 @@ const THUMB_SIZES = new Set([240, 480, 960])
 
 interface CorpusEntry {
   at: number
+  stamp: string | null
   corpus: IssueWithComments[]
   fingerprint: string
 }
@@ -204,8 +204,6 @@ export function createBoard(config: AppConfig): Board {
   let cache: CorpusEntry | null = null
   let inflight: { generation: number; promise: Promise<CorpusEntry> } | null = null
   let generation = 0
-  // the store as the last finished export saw it, so a reconcile can skip an export that would match
-  let exportedStamp: string | null = null
   // the inbox's kv keys (seen markers, stale picks), cached beside the export: a sync can bring
   // another device's markers with it, so whatever drops the export drops these too
   let kvCache: KvEntry | null = null
@@ -233,8 +231,7 @@ export function createBoard(config: AppConfig): Board {
     const promise = client
       .corpus()
       .then((corpus) => {
-        const entry = { at: Date.now(), corpus, fingerprint: fingerprintOf(corpus) }
-        exportedStamp = stamp
+        const entry = { at: Date.now(), stamp, corpus, fingerprint: fingerprintOf(corpus) }
         if (started === generation) cache = entry
         settleUnfinished(corpus)
         return entry
@@ -307,7 +304,7 @@ export function createBoard(config: AppConfig): Board {
     if (!always && announced !== null) {
       // nothing written since the last export: a sync or another clone's work would have moved it
       const stamp = client.stamp()
-      if (stamp !== null && stamp === exportedStamp) return
+      if (stamp !== null && stamp === cache?.stamp) return
     }
     invalidate()
     try {
@@ -495,6 +492,16 @@ export function createBoard(config: AppConfig): Board {
       throw new BdError(`limit must be an integer between 1 and ${MAX_SEARCH_LIMIT}`)
     }
     if (!query.trim()) return c.json(searchIssues([], query, { scope, limit, human }))
+    // a cli read must see a preceding bd write even before the next journal poll.
+    // a miss leaves the board alone and the cli reads its own fresh export.
+    const snapshot = c.req.header(SNAPSHOT_HEADER)
+    if (snapshot) {
+      if (!cache || searchSnapshot(repo.path, human, cache.stamp) !== snapshot) {
+        return c.json({ error: 'search snapshot unavailable' }, 409)
+      }
+      c.header(SNAPSHOT_HEADER, snapshot)
+      return c.json(searchIssues(cache.corpus, query, { scope, limit, human }))
+    }
     const corpus = await loadCorpus(searchAge())
     return c.json(searchIssues(corpus, query, { scope, limit, human }))
   })

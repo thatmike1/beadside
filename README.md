@@ -52,7 +52,7 @@ beadside search "cooler swap"                 # all beads, closed and parked inc
 beadside search webhook --scope open --json   # structured hits for an agent
 ```
 
-Same ranking as the board's search box; see `docs/api.md` for the result shape.
+The CLI uses the same ranking as the board's search box. It reuses a running local board's search data when the snapshot matches the store and reads the backlog directly otherwise. See `docs/api.md` for the result shape.
 
 ### flags
 

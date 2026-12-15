@@ -300,7 +300,9 @@ When the note label is on a bead, the pinned note is the newest comment from the
 
 ## Search
 
-One implementation, `server/search.ts`, serves both the http route and the cli. It reads the whole ledger from one `bd export` (comments included), so closed, deferred and parked beads are searchable and a new comment shows up on the next read (the route reuses an export for at most 5 seconds; board writes drop it).
+One implementation, `server/search.ts`, serves both the http route and the CLI. Each export includes closed, deferred and parked beads and all their comments. Searches reuse text with whitespace, case and accents normalized for the lifetime of that export. The live feed and board writes invalidate the export. Without a live feed the route reuses it for at most five seconds.
+
+The CLI can read a running board's snapshot over loopback. It sends a digest of the local store stamp, repo path and configured human in `x-beadside-search-snapshot`. The board echoes the digest only for a matching export, otherwise returning 409. If the store changed during the request, the stamp is unavailable, the board did not confirm a match, or the CLI uses an explicit config or a limit above 500, the CLI runs its own export. This keeps edits visible even before the next journal poll.
 
 - terms are split on whitespace, `"quoted words"` stay one term; matching ignores case and diacritics
 - a bead matches when every term appears somewhere in it

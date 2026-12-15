@@ -234,6 +234,17 @@ async function run(): Promise<void> {
   makeStore()
   const server = await startServer()
   try {
+    await check('cli search after an external comment', async () => {
+      const read = () => JSON.parse(execFileSync(process.execPath, [
+        join(ROOT, 'bin/beadside.mjs'), 'search', '"ceska posta"', '--json',
+      ], { cwd: store, encoding: 'utf8' }))
+      await fetch(`${server.url}/api/search?q=pond`).then((r) => r.json())
+      expect(read().total === 0, 'unexpected existing hit')
+      bd(['comments', 'add', 'e2e-thought', 'Česká pošta'])
+      const result = read()
+      expect(result.total === 1 && result.hits[0].id === 'e2e-thought', 'missing new comment')
+    })
+
     await check('note, with clear', async () => {
       const answer = await send(server, 'POST', '/api/issues/e2e-call/comment', { text: 'Go with green.', clear: true })
       okStatus(answer, 'comment')

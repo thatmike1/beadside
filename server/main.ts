@@ -13,7 +13,7 @@ import { BdError, BeadsClient } from './bd'
 import { loadConfig, type ResolvedBoardConfig } from './config'
 import { clearState, findState, startDetached, stopBoard, writeState } from './daemon'
 import { PictureIndex, pictureFolders, thumbFolder } from './pictures'
-import { DEFAULT_LIMIT, SCOPES, searchIssues, type SearchResult, type SearchScope } from './search'
+import { DEFAULT_LIMIT, MAX_SEARCH_LIMIT, SCOPES, SNAPSHOT_HEADER, searchIssues, searchSnapshot, type SearchResult, type SearchScope } from './search'
 
 const DEFAULT_PORT = 1338
 /** how many ports past the default to try when no --port is given */
@@ -152,6 +152,38 @@ export function formatSearch(result: SearchResult): string {
   return lines.join('\n')
 }
 
+async function cachedSearch(options: SearchOptions, human: HumanIdentity, client: BeadsClient): Promise<SearchResult | null> {
+  const { repo, query, scope, limit } = options
+  if (limit > MAX_SEARCH_LIMIT || options.config) return null
+  const state = findState(repo)
+  if (state?.repo !== repo || !Number.isInteger(state.port)) return null
+  const stamp = client.stamp()
+  const snapshot = searchSnapshot(repo, human, stamp)
+  if (!snapshot) return null
+
+  const url = new URL('/api/search', `http://127.0.0.1:${state.port}`)
+  url.search = new URLSearchParams({ q: query, scope, limit: String(limit) }).toString()
+  const response = await fetch(url, {
+    headers: { [SNAPSHOT_HEADER]: snapshot },
+    redirect: 'error',
+    signal: AbortSignal.timeout(750),
+  })
+  if (!response.ok || response.headers.get(SNAPSHOT_HEADER) !== snapshot) {
+    await response.body?.cancel()
+    return null
+  }
+  const result = await response.json() as SearchResult
+  if (result.query !== query || result.scope !== scope || !Array.isArray(result.hits)) return null
+  // a write during the request makes even a matching reply too old.
+  return client.stamp() === stamp ? result : null
+}
+
+export async function searchBoard(options: SearchOptions, human: HumanIdentity, client: BeadsClient): Promise<SearchResult> {
+  // stale state, old boards and network failures all leave standalone search available.
+  const cached = await cachedSearch(options, human, client).catch(() => null)
+  return cached ?? searchIssues(await client.corpus(), options.query, { scope: options.scope, limit: options.limit, human })
+}
+
 async function runSearch(argv: string[]): Promise<void> {
   let options: SearchOptions
   try {
@@ -163,8 +195,7 @@ async function runSearch(argv: string[]): Promise<void> {
   try {
     const config = loadConfig(options.repo, options.config)
     const human = resolveHuman(config, options.repo)
-    const corpus = await new BeadsClient(options.repo).corpus()
-    const result = searchIssues(corpus, options.query, { scope: options.scope, limit: options.limit, human })
+    const result = await searchBoard(options, human, new BeadsClient(options.repo))
     console.log(options.json ? JSON.stringify(result, null, 2) : formatSearch(result))
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)

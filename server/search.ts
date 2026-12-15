@@ -1,6 +1,7 @@
 // full-text search over issue ids, titles, descriptions, notes and comments. the http route
 // and the `beadside search` cli both call `searchIssues`, so a query returns the same hits
 // on the board and for an agent.
+import { createHash } from 'node:crypto'
 import { classifyAuthor, type Author, type HumanIdentity } from './authors'
 import type { IssueWithComments, Status } from './bd'
 
@@ -44,21 +45,27 @@ export interface SearchOptions {
 }
 
 export const DEFAULT_LIMIT = 50
+export const MAX_SEARCH_LIMIT = 500
+export const SNAPSHOT_HEADER = 'x-beadside-search-snapshot'
+
+// only the human identity affects how the same export renders under a different config.
+export function searchSnapshot(repo: string, human: HumanIdentity, stamp: string | null): string | null {
+  if (!stamp || process.env['BD_BOARD_BD'] || process.env['BEADS_DIR'] || process.env['BEADS_DB']) return null
+  if (Object.keys(process.env).some((key) => key.startsWith('BEADS_DOLT_'))) return null
+  return createHash('sha256').update(JSON.stringify([repo, human.id, human.name, stamp])).digest('hex')
+}
+
 const EXCERPT_BEFORE = 60
 const EXCERPT_AFTER = 140
 
 /** lowercase and strip diacritics one utf-16 unit at a time, so indexes line up with the source */
 function fold(text: string): string {
-  let out = ''
-  for (const ch of text) {
-    if (ch.length !== 1) {
-      out += ch
-      continue
-    }
-    const base = ch.normalize('NFD')[0] ?? ch
-    out += base.toLowerCase()[0] ?? ch
-  }
-  return out
+  // leave lowercase ascii runs alone and preserve the original offsets for excerpts.
+  return text.replace(/[A-Z]+|[^\x00-\x7f]/gu, (ch) => {
+    if (ch.charCodeAt(0) < 128) return ch.toLowerCase()
+    if (ch.length !== 1) return ch
+    return ch.normalize('NFD')[0]!.toLowerCase()[0]!
+  })
 }
 
 /** splits a query into terms; "quoted words" stay one term */
@@ -82,10 +89,20 @@ function collapse(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
+function prepare(text: string) {
+  const flat = collapse(text)
+  return { flat, folded: fold(flat) }
+}
+
+// a new export gets a new array. keep only ledger fields, never queries, in its cache.
+const prepared = new WeakMap<IssueWithComments[], Map<string, ReturnType<typeof prepare>>>()
+
 /** a window of text around the first term found, cut on word boundaries */
 export function excerptAround(text: string, terms: string[], phrase: string): string {
-  const flat = collapse(text)
-  const folded = fold(flat)
+  return makeExcerpt(prepare(text), terms, phrase)
+}
+
+function makeExcerpt({ flat, folded }: ReturnType<typeof prepare>, terms: string[], phrase: string): string {
   let at = phrase ? folded.indexOf(phrase) : -1
   if (at < 0) {
     for (const term of terms) {
@@ -145,6 +162,17 @@ export function searchIssues(corpus: IssueWithComments[], query: string, options
   const phrase = fold(collapse(query.replace(/"/g, '')))
   if (!terms.length) return { query, scope, terms, total: 0, hits: [] }
 
+  const fieldsByText = prepared.get(corpus) ?? new Map<string, ReturnType<typeof prepare>>()
+  prepared.set(corpus, fieldsByText)
+  const fieldText = (text: string) => {
+    let field = fieldsByText.get(text)
+    if (!field) {
+      field = prepare(text)
+      fieldsByText.set(text, field)
+    }
+    return field
+  }
+
   const hits: SearchHit[] = []
   for (const { issue, comments } of corpus) {
     if (!inScope(issue.status, scope)) continue
@@ -157,7 +185,7 @@ export function searchIssues(corpus: IssueWithComments[], query: string, options
 
     const consider = (field: SearchField, text: string, comment: SearchHit['comment'] = null, order = 0) => {
       if (!text) return
-      const folded = fold(collapse(text))
+      const { folded } = fieldText(text)
       for (const term of terms) {
         if (folded.includes(term)) {
           covered.add(term)
@@ -203,8 +231,8 @@ export function searchIssues(corpus: IssueWithComments[], query: string, options
     const field = best?.field ?? [...fields][0] ?? 'title'
     const lead = field === 'id' || field === 'title'
     const excerpt = lead
-      ? excerptAround(issue.description, [], '')
-      : excerptAround(best?.text ?? '', terms, phrase)
+      ? makeExcerpt(fieldText(issue.description), [], '')
+      : makeExcerpt(fieldText(best?.text ?? ''), terms, phrase)
 
     hits.push({
       id: issue.id,
